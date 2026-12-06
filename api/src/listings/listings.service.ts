@@ -13,6 +13,7 @@ import {
   Prisma,
 } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { CloudinaryService } from './cloudinary.service';
 import {
   BrowseListingsDto,
   CreateListingDto,
@@ -36,7 +37,7 @@ const publicListingSelect = {
     select: { id: true, fullName: true, institution: true },
   },
   images: {
-    select: { id: true, url: true, createdAt: true, updatedAt: true },
+    select: { id: true, url: true, publicId: true, createdAt: true, updatedAt: true },
     orderBy: { createdAt: 'asc' },
   },
 } satisfies Prisma.ListingSelect;
@@ -44,7 +45,7 @@ const publicListingSelect = {
 const browseListingSelect = {
   ...publicListingSelect,
   images: {
-    select: { id: true, url: true, createdAt: true, updatedAt: true },
+    select: { id: true, url: true, publicId: true, createdAt: true, updatedAt: true },
     orderBy: { createdAt: 'asc' },
     take: 1,
   },
@@ -52,9 +53,26 @@ const browseListingSelect = {
 
 @Injectable()
 export class ListingsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly cloudinaryService: CloudinaryService,
+  ) {}
+
+  signNewListingImageUpload(ownerId: string) {
+    return this.cloudinaryService.signUpload(ownerId);
+  }
+
+  async signImageUpload(id: string, ownerId: string) {
+    const listing = await this.prisma.listing.findUnique({
+      where: { id },
+      select: { ownerId: true, status: true },
+    });
+    this.assertOwnerAndEditable(listing, ownerId);
+    return this.cloudinaryService.signUpload(ownerId);
+  }
 
   async create(ownerId: string, input: CreateListingDto) {
+    const verifiedImages = this.cloudinaryService.verifyUploadedImages(ownerId, input.images);
     validateExchangeTerms(
       input.exchangeMethod,
       input.price,
@@ -72,6 +90,9 @@ export class ListingsService {
           exchangeMethod: input.exchangeMethod,
           price: input.price == null ? null : new Prisma.Decimal(input.price),
           desiredExchange: input.desiredExchange ?? null,
+          ...(verifiedImages.length
+            ? { images: { create: verifiedImages } }
+            : {}),
         },
         select: publicListingSelect,
       });
@@ -144,9 +165,11 @@ export class ListingsService {
             exchangeMethod: true,
             price: true,
             desiredExchange: true,
+            images: { select: { id: true, publicId: true } },
           },
         });
         this.assertOwnerAndEditable(existing, ownerId);
+        const verifiedImages = this.cloudinaryService.verifyUploadedImages(ownerId, input.images);
 
         const methodChanged =
           input.exchangeMethod !== undefined &&
@@ -171,7 +194,7 @@ export class ListingsService {
           effectiveDesiredExchange,
         );
 
-        const data: Prisma.ListingUpdateManyMutationInput = {};
+        const data: Prisma.ListingUpdateInput = {};
         if (input.title !== undefined) data.title = input.title;
         if (input.description !== undefined) data.description = input.description;
         if (input.category !== undefined) data.category = input.category;
@@ -184,6 +207,16 @@ export class ListingsService {
         }
         if (input.desiredExchange !== undefined || methodChanged) {
           data.desiredExchange = effectiveDesiredExchange;
+        }
+
+        if (input.images !== undefined) {
+          const existingPublicIds = new Set(
+            existing.images.flatMap((image) => image.publicId ? [image.publicId] : []),
+          );
+          const additions = verifiedImages.filter(
+            (image) => !existingPublicIds.has(image.publicId),
+          );
+          if (additions.length) data.images = { create: additions };
         }
 
         await tx.listing.update({ where: { id }, data });

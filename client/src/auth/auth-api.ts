@@ -18,6 +18,11 @@ export interface LoginResponse {
 }
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')
+export const ACCESS_TOKEN_STORAGE_KEY = 'loopcampus.accessToken'
+
+export function getStoredAccessToken(): string | null {
+  return typeof localStorage === 'undefined' ? null : localStorage.getItem(ACCESS_TOKEN_STORAGE_KEY)
+}
 
 export class ApiError extends Error {
   readonly status?: number

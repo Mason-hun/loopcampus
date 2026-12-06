@@ -15,6 +15,9 @@ Copy `.env.example` to `.env` and fill in values from the LoopCampus Neon projec
 - `DATABASE_URL`: pooled Neon PostgreSQL connection for API runtime traffic.
 - `DIRECT_URL`: direct Neon PostgreSQL connection for Prisma CLI and migrations.
 - `PORT`: optional HTTP port; defaults to `3000`.
+- `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET`: sign authenticated direct image uploads. The secret stays on the API server.
+
+The authenticated `POST /listings/:id/images/sign` endpoint signs only `jpg`, `png`, and `webp` uploads into the fixed `loopcampus/listings` folder, with a user-scoped generated public ID. It is limited to the owner of an available listing. The client rejects images larger than 8 MiB; Cloudinary's product-environment maximum image file size must also be set to 8 MiB to enforce the limit for direct upload API calls. Listing image associations store the secure delivery URL and unique public ID, not binary data. Uploaded response signatures are verified before association. `POST /listings` attaches supplied image metadata; `PATCH /listings/:id` appends new distinct image associations when `images` is supplied, and leaves existing images intact when omitted or when the supplied images are already associated. Apply the additive `ListingImage.publicId` migration through the normal reviewed deployment migration process before deploying this code.
 
 Prisma 7 loads the environment explicitly through `prisma7.config.ts` for CLI commands. Nest loads the local `.env` from `main.ts`; production can provide the same variables through its environment manager.
 

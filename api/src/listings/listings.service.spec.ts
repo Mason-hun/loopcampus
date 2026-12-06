@@ -10,6 +10,7 @@ import {
   ListingStatus,
 } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { CloudinaryService } from './cloudinary.service';
 import { BrowseListingsDto, CreateListingDto, UpdateListingDto } from './listings.dto';
 import { ListingsService } from './listings.service';
 
@@ -44,10 +45,15 @@ describe('ListingsService', () => {
     },
     $transaction: jest.fn(),
   };
+  const cloudinaryMock = {
+    verifyUploadedImages: jest.fn(() => []),
+    signUpload: jest.fn(() => ({ signature: 'signed' })),
+  };
   let service: ListingsService;
 
   beforeEach(() => {
     jest.clearAllMocks();
+    cloudinaryMock.verifyUploadedImages.mockReturnValue([]);
     prismaMock.$transaction.mockImplementation((work: unknown) =>
       typeof work === 'function'
         ? (work as (tx: typeof prismaMock) => unknown)({
@@ -56,7 +62,43 @@ describe('ListingsService', () => {
           })
         : Promise.all(work as Promise<unknown>[]),
     );
-    service = new ListingsService(prismaMock as unknown as PrismaService);
+    service = new ListingsService(
+      prismaMock as unknown as PrismaService,
+      cloudinaryMock as unknown as CloudinaryService,
+    );
+  });
+
+  it('signs a pre-listing upload for the authenticated user without requiring a listing', () => {
+    expect(service.signNewListingImageUpload('owner-1')).toEqual({ signature: 'signed' });
+    expect(cloudinaryMock.signUpload).toHaveBeenCalledWith('owner-1');
+    expect(prismaMock.listing.findUnique).not.toHaveBeenCalled();
+  });
+
+  it('only signs image uploads for the owner of an available listing', async () => {
+    prismaMock.listing.findUnique.mockResolvedValue({
+      ownerId: 'owner-1',
+      status: ListingStatus.AVAILABLE,
+    });
+    await expect(service.signImageUpload('listing-1', 'owner-1')).resolves.toEqual({
+      signature: 'signed',
+    });
+    expect(cloudinaryMock.signUpload).toHaveBeenCalledWith('owner-1');
+
+    prismaMock.listing.findUnique.mockResolvedValue({
+      ownerId: 'other-owner',
+      status: ListingStatus.AVAILABLE,
+    });
+    await expect(service.signImageUpload('listing-1', 'owner-1')).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+    prismaMock.listing.findUnique.mockResolvedValue({
+      ownerId: 'owner-1',
+      status: ListingStatus.RESERVED,
+    });
+    await expect(service.signImageUpload('listing-1', 'owner-1')).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+    expect(cloudinaryMock.signUpload).toHaveBeenCalledTimes(1);
   });
 
   it('creates a listing under the authenticated owner and retains image relations', async () => {
@@ -77,6 +119,44 @@ describe('ListingsService', () => {
         select: expect.objectContaining({ owner: expect.any(Object), images: expect.any(Object) }),
       }),
     );
+  });
+
+  it('associates verified Cloudinary images on listing creation and editing', async () => {
+    const inputImage = {
+      publicId: 'owner-1_550e8400-e29b-41d4-a716-446655440000',
+      secureUrl: 'https://res.cloudinary.com/demo/image/upload/v123/owner-1_550e8400-e29b-41d4-a716-446655440000.jpg',
+      version: 123,
+      signature: 'f'.repeat(40),
+      format: 'jpg',
+    };
+    const verified = [{ publicId: inputImage.publicId, url: inputImage.secureUrl }];
+    cloudinaryMock.verifyUploadedImages.mockReturnValue(verified);
+    prismaMock.listing.create.mockResolvedValue(listing);
+    await service.create('owner-1', {
+      title: listing.title,
+      description: listing.description,
+      category: listing.category,
+      condition: listing.condition,
+      exchangeMethod: ExchangeMethod.DONATION,
+      images: [inputImage],
+    });
+    expect(prismaMock.listing.create.mock.calls[0][0].data.images).toEqual({ create: verified });
+
+    prismaMock.listing.findUnique.mockResolvedValue({
+      id: listing.id,
+      ownerId: listing.ownerId,
+      status: ListingStatus.AVAILABLE,
+      exchangeMethod: ExchangeMethod.DONATION,
+      price: null,
+      desiredExchange: null,
+      images: [],
+    });
+    prismaMock.listing.update.mockResolvedValue(listing);
+    prismaMock.listing.findUniqueOrThrow.mockResolvedValue(listing);
+    await service.update(listing.id, listing.ownerId, { images: [inputImage] });
+    expect(prismaMock.listing.update).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ images: { create: verified } }),
+    }));
   });
 
   it.each([
@@ -184,6 +264,7 @@ describe('ListingsService', () => {
       exchangeMethod: ExchangeMethod.SALE,
       price: { toString: () => '20.00' },
       desiredExchange: null,
+      images: [],
     });
     prismaMock.listing.update.mockResolvedValue({ ...listing, exchangeMethod: ExchangeMethod.DONATION });
     prismaMock.listing.findUniqueOrThrow.mockResolvedValue(listing);
@@ -210,6 +291,7 @@ describe('ListingsService', () => {
       exchangeMethod: method,
       price: method === ExchangeMethod.SALE ? { toString: () => '12.00' } : null,
       desiredExchange: method === ExchangeMethod.EXCHANGE ? 'A lamp' : null,
+      images: [],
     });
 
     await expect(service.update(listing.id, listing.ownerId, patch as UpdateListingDto)).rejects.toBeInstanceOf(
@@ -226,6 +308,7 @@ describe('ListingsService', () => {
       exchangeMethod: ExchangeMethod.SALE,
       price: { toString: () => '20.00' },
       desiredExchange: null,
+      images: [],
     };
     let queue = Promise.resolve();
     const lock = jest.fn(async () => {

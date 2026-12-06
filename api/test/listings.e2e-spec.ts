@@ -1,4 +1,4 @@
-import { ValidationPipe } from '@nestjs/common';
+import { BadRequestException, ValidationPipe } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
@@ -6,6 +6,7 @@ import request from 'supertest';
 import { App } from 'supertest/types';
 import { SafeUser } from '../src/auth/auth.types';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { CloudinaryService } from '../src/listings/cloudinary.service';
 
 describe('Listings HTTP flows (e2e)', () => {
   let app: INestApplication<App>;
@@ -57,6 +58,10 @@ describe('Listings HTTP flows (e2e)', () => {
         : Promise.all(work as Promise<unknown>[]),
     ),
   };
+  const cloudinaryMock = {
+    signUpload: jest.fn(() => ({ cloudName: 'test-cloud', signature: 'server-signature' })),
+    verifyUploadedImages: jest.fn(() => []),
+  };
 
   beforeAll(async () => {
     process.env.JWT_SECRET ??= 'loopcampus-listings-e2e-secret-at-least-32-bytes';
@@ -66,6 +71,8 @@ describe('Listings HTTP flows (e2e)', () => {
     })
       .overrideProvider(PrismaService)
       .useValue(prismaMock)
+      .overrideProvider(CloudinaryService)
+      .useValue(cloudinaryMock)
       .compile();
 
     app = moduleFixture.createNestApplication();
@@ -142,6 +149,83 @@ describe('Listings HTTP flows (e2e)', () => {
     expect(response.body.owner).not.toHaveProperty('email');
   });
 
+  it('requires authentication and ownership before generating Cloudinary upload parameters', async () => {
+    await request(app.getHttpServer()).post('/listings/listing-1/images/sign').expect(401);
+    listingMock.findUnique.mockResolvedValue({
+      ownerId: owner.id,
+      status: 'AVAILABLE',
+    });
+    await request(app.getHttpServer())
+      .post('/listings/listing-1/images/sign')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(201)
+      .expect(({ body }) => expect(body).toEqual({ cloudName: 'test-cloud', signature: 'server-signature' }));
+    expect(cloudinaryMock.signUpload).toHaveBeenCalledWith(owner.id);
+
+    listingMock.findUnique.mockResolvedValue({ ownerId: 'another-user', status: 'AVAILABLE' });
+    await request(app.getHttpServer())
+      .post('/listings/listing-1/images/sign')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(403);
+    expect(cloudinaryMock.signUpload).toHaveBeenCalledTimes(1);
+  });
+
+  it('signs uploads before listing creation and only associates verified owner-scoped images', async () => {
+    await request(app.getHttpServer()).post('/listings/images/sign').expect(401);
+    const signed = await request(app.getHttpServer())
+      .post('/listings/images/sign')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(201);
+    expect(signed.body).toEqual({ cloudName: 'test-cloud', signature: 'server-signature' });
+    expect(cloudinaryMock.signUpload).toHaveBeenCalledWith(owner.id);
+
+    const image = {
+      publicId: `${owner.id}_550e8400-e29b-41d4-a716-446655440000`,
+      secureUrl: 'https://res.cloudinary.com/test/image/upload/v123/item.jpg',
+      version: 123,
+      signature: 'a'.repeat(40),
+      format: 'jpg',
+    };
+    cloudinaryMock.verifyUploadedImages.mockImplementation((userId: string, images: typeof image[]) => {
+      if (userId !== owner.id || images.some((candidate) => !candidate.publicId.startsWith(`${userId}_`))) {
+        throw new Error('invalid image owner');
+      }
+      return images.map((candidate) => ({ publicId: candidate.publicId, url: candidate.secureUrl }));
+    });
+    listingMock.create.mockResolvedValue({
+      ...publicListing,
+      images: [{ id: 'image-2', url: image.secureUrl, publicId: image.publicId }],
+    });
+    const body = {
+      title: 'Physics textbook',
+      description: 'A useful first-year physics textbook in good condition.',
+      category: 'BOOKS_AND_ACADEMIC_MATERIALS',
+      condition: 'GOOD',
+      exchangeMethod: 'DONATION',
+      images: [image],
+    };
+    const response = await request(app.getHttpServer())
+      .post('/listings')
+      .set('Authorization', `Bearer ${token}`)
+      .send(body)
+      .expect(201);
+    expect(cloudinaryMock.verifyUploadedImages).toHaveBeenCalledWith(owner.id, [image]);
+    expect(listingMock.create.mock.calls[0][0].data.images).toEqual({
+      create: [{ publicId: image.publicId, url: image.secureUrl }],
+    });
+    expect(response.body.images[0].publicId).toBe(image.publicId);
+
+    cloudinaryMock.verifyUploadedImages.mockImplementation(() => {
+      throw new BadRequestException('invalid image owner');
+    });
+    await request(app.getHttpServer())
+      .post('/listings')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ ...body, images: [{ ...image, publicId: 'another-user_550e8400-e29b-41d4-a716-446655440000' }] })
+      .expect(400);
+    expect(listingMock.create).toHaveBeenCalledTimes(1);
+  });
+
   it('rejects exchange terms that violate SALE, DONATION, or EXCHANGE requirements', async () => {
     const base = {
       title: 'Physics textbook',
@@ -161,6 +245,34 @@ describe('Listings HTTP flows (e2e)', () => {
         .send(invalid)
         .expect(400);
     }
+    expect(listingMock.create).not.toHaveBeenCalled();
+  });
+
+  it('rejects unsupported image metadata and image lists above the limit', async () => {
+    const base = {
+      title: 'Physics textbook',
+      description: 'A useful first-year physics textbook in good condition.',
+      category: 'BOOKS_AND_ACADEMIC_MATERIALS',
+      condition: 'GOOD',
+      exchangeMethod: 'DONATION',
+    };
+    const image = {
+      publicId: 'owner-1_550e8400-e29b-41d4-a716-446655440000',
+      secureUrl: 'https://res.cloudinary.com/test/image/upload/v123/item.jpg',
+      version: 123,
+      signature: 'a'.repeat(40),
+      format: 'svg',
+    };
+    await request(app.getHttpServer())
+      .post('/listings')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ ...base, images: [image] })
+      .expect(400);
+    await request(app.getHttpServer())
+      .post('/listings')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ ...base, images: Array.from({ length: 6 }, (_, index) => ({ ...image, format: 'jpg', publicId: `image-${index}` })) })
+      .expect(400);
     expect(listingMock.create).not.toHaveBeenCalled();
   });
 

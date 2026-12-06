@@ -25,6 +25,21 @@ type AuthenticatedRequest = Request & { user: SafeUser };
 export class ListingsController {
   constructor(private readonly listingsService: ListingsService) {}
 
+  @Post('images/sign')
+  @UseGuards(JwtAuthGuard)
+  signNewListingImageUpload(@Req() request: AuthenticatedRequest) {
+    return this.listingsService.signNewListingImageUpload(request.user.id);
+  }
+
+  @Post(':id/images/sign')
+  @UseGuards(JwtAuthGuard)
+  signImageUpload(
+    @Param('id') id: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.listingsService.signImageUpload(id, request.user.id);
+  }
+
   @Get()
   browse(@Query() query: BrowseListingsDto) {
     return this.listingsService.browse(query);

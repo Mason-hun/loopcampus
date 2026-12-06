@@ -1,12 +1,18 @@
 import { Transform, Type } from 'class-transformer';
 import {
   IsEnum,
+  IsArray,
   IsInt,
+  IsIn,
   IsOptional,
+  IsPositive,
   IsString,
   Matches,
   Max,
   MaxLength,
+  ArrayMaxSize,
+  ValidateNested,
+  ValidateIf,
   Min,
   MinLength,
 } from 'class-validator';
@@ -18,6 +24,29 @@ import {
 
 const trimString = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
+
+export class CloudinaryImageDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(255)
+  publicId!: string;
+
+  @IsString()
+  @MaxLength(500)
+  secureUrl!: string;
+
+  @Type(() => Number)
+  @IsInt()
+  @IsPositive()
+  version!: number;
+
+  @IsString()
+  @Matches(/^[a-f0-9]{40}$/i)
+  signature!: string;
+
+  @IsIn(['jpg', 'png', 'webp'])
+  format!: string;
+}
 
 export class CreateListingDto {
   @Transform(trimString)
@@ -53,6 +82,13 @@ export class CreateListingDto {
   @MinLength(1)
   @MaxLength(500)
   desiredExchange?: string | null;
+
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsArray()
+  @ArrayMaxSize(5)
+  @ValidateNested({ each: true })
+  @Type(() => CloudinaryImageDto)
+  images?: CloudinaryImageDto[];
 }
 
 export class UpdateListingDto {
@@ -94,6 +130,13 @@ export class UpdateListingDto {
   @MinLength(1)
   @MaxLength(500)
   desiredExchange?: string | null;
+
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsArray()
+  @ArrayMaxSize(5)
+  @ValidateNested({ each: true })
+  @Type(() => CloudinaryImageDto)
+  images?: CloudinaryImageDto[];
 }
 
 export class BrowseListingsDto {
