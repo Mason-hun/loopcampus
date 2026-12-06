@@ -13,7 +13,7 @@ import {
   Prisma,
 } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { CloudinaryService } from './cloudinary.service';
+import { CloudinaryService, ImageUploadFile } from './cloudinary.service';
 import {
   BrowseListingsDto,
   CreateListingDto,
@@ -58,17 +58,19 @@ export class ListingsService {
     private readonly cloudinaryService: CloudinaryService,
   ) {}
 
-  signNewListingImageUpload(ownerId: string) {
-    return this.cloudinaryService.signUpload(ownerId);
+  uploadNewListingImage(ownerId: string, file: ImageUploadFile | undefined) {
+    if (!file) throw new BadRequestException('Choose an image to upload.');
+    return this.cloudinaryService.uploadImage(ownerId, file);
   }
 
-  async signImageUpload(id: string, ownerId: string) {
+  async uploadListingImage(id: string, ownerId: string, file: ImageUploadFile | undefined) {
     const listing = await this.prisma.listing.findUnique({
       where: { id },
       select: { ownerId: true, status: true },
     });
     this.assertOwnerAndEditable(listing, ownerId);
-    return this.cloudinaryService.signUpload(ownerId);
+    if (!file) throw new BadRequestException('Choose an image to upload.');
+    return this.cloudinaryService.uploadImage(ownerId, file);
   }
 
   async create(ownerId: string, input: CreateListingDto) {

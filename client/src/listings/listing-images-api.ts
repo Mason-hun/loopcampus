@@ -12,18 +12,6 @@ export interface ListingImageMetadata {
   format: 'jpg' | 'png' | 'webp'
 }
 
-interface UploadSignature {
-  cloudName: string
-  apiKey: string
-  timestamp: number
-  folder: string
-  assetFolder: string
-  publicId: string
-  allowedFormats: string[]
-  overwrite: boolean
-  signature: string
-}
-
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')
 
 export function validateListingImageFile(file: File): string | null {
@@ -44,66 +32,43 @@ export async function uploadListingImage(
   const validationError = validateListingImageFile(file)
   if (validationError) throw new Error(validationError)
 
-  const signature = await requestUploadSignature(listingId)
+  const accessToken = getStoredAccessToken()
+  if (!accessToken) throw new Error('Log in to upload listing images.')
+
+  const endpoint = listingId
+    ? `/listings/${encodeURIComponent(listingId)}/images/upload`
+    : '/listings/images/upload'
   const body = new FormData()
   body.append('file', file)
-  body.append('api_key', signature.apiKey)
-  body.append('timestamp', String(signature.timestamp))
-  body.append('signature', signature.signature)
-  body.append('folder', signature.folder)
-  body.append('asset_folder', signature.assetFolder)
-  body.append('public_id', signature.publicId)
-  body.append('allowed_formats', signature.allowedFormats.join(','))
-  body.append('overwrite', String(signature.overwrite))
-
-  const result = await sendCloudinaryUpload(signature.cloudName, body, onProgress)
+  const result = await uploadToApi(`${API_BASE_URL}${endpoint}`, accessToken, body, onProgress)
   if (
-    typeof result.public_id !== 'string' ||
-    typeof result.secure_url !== 'string' ||
+    typeof result.publicId !== 'string' ||
+    typeof result.secureUrl !== 'string' ||
     typeof result.version !== 'number' ||
     typeof result.signature !== 'string' ||
     !['jpg', 'png', 'webp'].includes(String(result.format))
   ) {
-    throw new Error('Cloudinary returned incomplete image metadata.')
+    throw new Error('LoopCampus returned incomplete image metadata.')
   }
   return {
-    publicId: result.public_id,
-    secureUrl: result.secure_url,
+    publicId: result.publicId,
+    secureUrl: result.secureUrl,
     version: result.version,
     signature: result.signature,
     format: result.format as ListingImageMetadata['format'],
   }
 }
 
-async function requestUploadSignature(listingId?: string): Promise<UploadSignature> {
-  const accessToken = getStoredAccessToken()
-  if (!accessToken) throw new Error('Log in to upload listing images.')
-  let response: Response
-  try {
-    const signingPath = listingId
-      ? `/listings/${encodeURIComponent(listingId)}/images/sign`
-      : '/listings/images/sign'
-    response = await fetch(`${API_BASE_URL}${signingPath}`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${accessToken}` },
-    })
-  } catch {
-    throw new Error('Unable to reach LoopCampus. Check your connection and try again.')
-  }
-  if (!response.ok) {
-    throw new Error(response.status === 401 ? 'Log in to upload listing images.' : 'Could not prepare the image upload.')
-  }
-  return (await response.json()) as UploadSignature
-}
-
-function sendCloudinaryUpload(
-  cloudName: string,
+function uploadToApi(
+  endpoint: string,
+  accessToken: string,
   body: FormData,
   onProgress: (percentage: number) => void,
 ): Promise<Record<string, unknown>> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest()
-    xhr.open('POST', `https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/image/upload`)
+    xhr.open('POST', endpoint)
+    xhr.setRequestHeader('Authorization', `Bearer ${accessToken}`)
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable) onProgress(Math.round((event.loaded / event.total) * 100))
     }
@@ -113,14 +78,11 @@ function sendCloudinaryUpload(
       try {
         payload = JSON.parse(xhr.responseText) as Record<string, unknown>
       } catch {
-        reject(new Error('Cloudinary returned an unreadable response.'))
+        reject(new Error('LoopCampus returned an unreadable upload response.'))
         return
       }
       if (xhr.status < 200 || xhr.status >= 300) {
-        const message = typeof payload.error === 'object' && payload.error !== null && 'message' in payload.error
-          ? String(payload.error.message)
-          : 'Cloudinary rejected the image upload.'
-        reject(new Error(message))
+        reject(new Error(getUploadErrorMessage(xhr.status, payload)))
         return
       }
       onProgress(100)
@@ -128,4 +90,14 @@ function sendCloudinaryUpload(
     }
     xhr.send(body)
   })
+}
+
+function getUploadErrorMessage(status: number, payload: Record<string, unknown>): string {
+  if (status === 401) return 'Log in to upload listing images.'
+  if (status === 403) return 'You can only upload images to your own available listing.'
+  if (status === 413) return 'Images must be 8 MiB or smaller.'
+  if (status === 400 && Array.isArray(payload.message)) return 'Choose a valid JPEG, PNG or WebP image.'
+  if (status === 400 && typeof payload.message === 'string') return payload.message
+  if (status === 502 || status === 503) return 'Image storage is temporarily unavailable. Try again shortly.'
+  return 'Image upload failed. Please try again.'
 }

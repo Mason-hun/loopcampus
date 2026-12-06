@@ -47,7 +47,7 @@ describe('ListingsService', () => {
   };
   const cloudinaryMock = {
     verifyUploadedImages: jest.fn(() => []),
-    signUpload: jest.fn(() => ({ signature: 'signed' })),
+    uploadImage: jest.fn(() => Promise.resolve({ publicId: 'owner-1_image', format: 'png' })),
   };
   let service: ListingsService;
 
@@ -68,37 +68,41 @@ describe('ListingsService', () => {
     );
   });
 
-  it('signs a pre-listing upload for the authenticated user without requiring a listing', () => {
-    expect(service.signNewListingImageUpload('owner-1')).toEqual({ signature: 'signed' });
-    expect(cloudinaryMock.signUpload).toHaveBeenCalledWith('owner-1');
+  it('uploads an image before listing creation for the authenticated user', async () => {
+    const file = { buffer: Buffer.from('image'), mimetype: 'image/png' };
+    await expect(service.uploadNewListingImage('owner-1', file)).resolves.toMatchObject({
+      publicId: 'owner-1_image',
+    });
+    expect(cloudinaryMock.uploadImage).toHaveBeenCalledWith('owner-1', file);
     expect(prismaMock.listing.findUnique).not.toHaveBeenCalled();
   });
 
-  it('only signs image uploads for the owner of an available listing', async () => {
+  it('only uploads edit images for the owner of an available listing', async () => {
+    const file = { buffer: Buffer.from('image'), mimetype: 'image/png' };
     prismaMock.listing.findUnique.mockResolvedValue({
       ownerId: 'owner-1',
       status: ListingStatus.AVAILABLE,
     });
-    await expect(service.signImageUpload('listing-1', 'owner-1')).resolves.toEqual({
-      signature: 'signed',
+    await expect(service.uploadListingImage('listing-1', 'owner-1', file)).resolves.toMatchObject({
+      publicId: 'owner-1_image',
     });
-    expect(cloudinaryMock.signUpload).toHaveBeenCalledWith('owner-1');
+    expect(cloudinaryMock.uploadImage).toHaveBeenCalledWith('owner-1', file);
 
     prismaMock.listing.findUnique.mockResolvedValue({
       ownerId: 'other-owner',
       status: ListingStatus.AVAILABLE,
     });
-    await expect(service.signImageUpload('listing-1', 'owner-1')).rejects.toBeInstanceOf(
+    await expect(service.uploadListingImage('listing-1', 'owner-1', file)).rejects.toBeInstanceOf(
       ForbiddenException,
     );
     prismaMock.listing.findUnique.mockResolvedValue({
       ownerId: 'owner-1',
       status: ListingStatus.RESERVED,
     });
-    await expect(service.signImageUpload('listing-1', 'owner-1')).rejects.toBeInstanceOf(
+    await expect(service.uploadListingImage('listing-1', 'owner-1', file)).rejects.toBeInstanceOf(
       ConflictException,
     );
-    expect(cloudinaryMock.signUpload).toHaveBeenCalledTimes(1);
+    expect(cloudinaryMock.uploadImage).toHaveBeenCalledTimes(1);
   });
 
   it('creates a listing under the authenticated owner and retains image relations', async () => {

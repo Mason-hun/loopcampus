@@ -1,4 +1,4 @@
-import { BadRequestException, ValidationPipe } from '@nestjs/common';
+import { ValidationPipe } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
@@ -59,7 +59,13 @@ describe('Listings HTTP flows (e2e)', () => {
     ),
   };
   const cloudinaryMock = {
-    signUpload: jest.fn(() => ({ cloudName: 'test-cloud', signature: 'server-signature' })),
+    uploadImage: jest.fn(async () => ({
+      publicId: 'owner-1_550e8400-e29b-41d4-a716-446655440000',
+      secureUrl: 'https://res.cloudinary.com/test/image/upload/v123/owner-1_550e8400-e29b-41d4-a716-446655440000.png',
+      version: 123,
+      signature: 'a'.repeat(40),
+      format: 'png',
+    })),
     verifyUploadedImages: jest.fn(() => []),
   };
 
@@ -149,81 +155,54 @@ describe('Listings HTTP flows (e2e)', () => {
     expect(response.body.owner).not.toHaveProperty('email');
   });
 
-  it('requires authentication and ownership before generating Cloudinary upload parameters', async () => {
-    await request(app.getHttpServer()).post('/listings/listing-1/images/sign').expect(401);
-    listingMock.findUnique.mockResolvedValue({
-      ownerId: owner.id,
-      status: 'AVAILABLE',
-    });
+  it('requires authentication and accepts an exactly 8 MiB new-listing upload', async () => {
     await request(app.getHttpServer())
-      .post('/listings/listing-1/images/sign')
-      .set('Authorization', `Bearer ${token}`)
-      .expect(201)
-      .expect(({ body }) => expect(body).toEqual({ cloudName: 'test-cloud', signature: 'server-signature' }));
-    expect(cloudinaryMock.signUpload).toHaveBeenCalledWith(owner.id);
+      .post('/listings/images/upload')
+      .attach('file', validPng(32), { filename: 'item.png', contentType: 'image/png' })
+      .expect(401);
 
-    listingMock.findUnique.mockResolvedValue({ ownerId: 'another-user', status: 'AVAILABLE' });
-    await request(app.getHttpServer())
-      .post('/listings/listing-1/images/sign')
+    const response = await request(app.getHttpServer())
+      .post('/listings/images/upload')
       .set('Authorization', `Bearer ${token}`)
-      .expect(403);
-    expect(cloudinaryMock.signUpload).toHaveBeenCalledTimes(1);
+      .attach('file', validPng(8_388_608), { filename: 'item.png', contentType: 'image/png' })
+      .expect(201);
+
+    expect(cloudinaryMock.uploadImage).toHaveBeenCalledWith(
+      owner.id,
+      expect.objectContaining({ mimetype: 'image/png', buffer: expect.any(Buffer) }),
+    );
+    expect(cloudinaryMock.uploadImage.mock.calls[0][1].buffer.byteLength).toBe(8_388_608);
+    expect(response.body).toMatchObject({ publicId: `${owner.id}_550e8400-e29b-41d4-a716-446655440000`, format: 'png' });
   });
 
-  it('signs uploads before listing creation and only associates verified owner-scoped images', async () => {
-    await request(app.getHttpServer()).post('/listings/images/sign').expect(401);
-    const signed = await request(app.getHttpServer())
-      .post('/listings/images/sign')
-      .set('Authorization', `Bearer ${token}`)
-      .expect(201);
-    expect(signed.body).toEqual({ cloudName: 'test-cloud', signature: 'server-signature' });
-    expect(cloudinaryMock.signUpload).toHaveBeenCalledWith(owner.id);
-
-    const image = {
-      publicId: `${owner.id}_550e8400-e29b-41d4-a716-446655440000`,
-      secureUrl: 'https://res.cloudinary.com/test/image/upload/v123/item.jpg',
-      version: 123,
-      signature: 'a'.repeat(40),
-      format: 'jpg',
-    };
-    cloudinaryMock.verifyUploadedImages.mockImplementation((userId: string, images: typeof image[]) => {
-      if (userId !== owner.id || images.some((candidate) => !candidate.publicId.startsWith(`${userId}_`))) {
-        throw new Error('invalid image owner');
-      }
-      return images.map((candidate) => ({ publicId: candidate.publicId, url: candidate.secureUrl }));
-    });
-    listingMock.create.mockResolvedValue({
-      ...publicListing,
-      images: [{ id: 'image-2', url: image.secureUrl, publicId: image.publicId }],
-    });
-    const body = {
-      title: 'Physics textbook',
-      description: 'A useful first-year physics textbook in good condition.',
-      category: 'BOOKS_AND_ACADEMIC_MATERIALS',
-      condition: 'GOOD',
-      exchangeMethod: 'DONATION',
-      images: [image],
-    };
+  it('rejects an upload above 8 MiB before calling Cloudinary', async () => {
     const response = await request(app.getHttpServer())
-      .post('/listings')
+      .post('/listings/images/upload')
       .set('Authorization', `Bearer ${token}`)
-      .send(body)
-      .expect(201);
-    expect(cloudinaryMock.verifyUploadedImages).toHaveBeenCalledWith(owner.id, [image]);
-    expect(listingMock.create.mock.calls[0][0].data.images).toEqual({
-      create: [{ publicId: image.publicId, url: image.secureUrl }],
-    });
-    expect(response.body.images[0].publicId).toBe(image.publicId);
+      .attach('file', validPng(8_388_609), { filename: 'large.png', contentType: 'image/png' })
+      .expect(413);
+    expect(response.body.message).toContain('File too large');
+    expect(cloudinaryMock.uploadImage).not.toHaveBeenCalled();
+  });
 
-    cloudinaryMock.verifyUploadedImages.mockImplementation(() => {
-      throw new BadRequestException('invalid image owner');
-    });
-    await request(app.getHttpServer())
-      .post('/listings')
+  it('uploads existing-listing images only after ownership and availability checks', async () => {
+    listingMock.findUnique.mockResolvedValue({ ownerId: owner.id, status: 'AVAILABLE' });
+    const response = await request(app.getHttpServer())
+      .post('/listings/listing-1/images/upload')
       .set('Authorization', `Bearer ${token}`)
-      .send({ ...body, images: [{ ...image, publicId: 'another-user_550e8400-e29b-41d4-a716-446655440000' }] })
-      .expect(400);
-    expect(listingMock.create).toHaveBeenCalledTimes(1);
+      .attach('file', validPng(32), { filename: 'item.png', contentType: 'image/png' })
+      .expect(201);
+    expect(response.body.format).toBe('png');
+    expect(cloudinaryMock.uploadImage).toHaveBeenCalledTimes(1);
+
+    jest.clearAllMocks();
+    listingMock.findUnique.mockResolvedValue({ ownerId: 'another-user', status: 'AVAILABLE' });
+    await request(app.getHttpServer())
+      .post('/listings/listing-1/images/upload')
+      .set('Authorization', `Bearer ${token}`)
+      .attach('file', validPng(32), { filename: 'item.png', contentType: 'image/png' })
+      .expect(403);
+    expect(cloudinaryMock.uploadImage).not.toHaveBeenCalled();
   });
 
   it('rejects exchange terms that violate SALE, DONATION, or EXCHANGE requirements', async () => {
@@ -349,3 +328,9 @@ describe('Listings HTTP flows (e2e)', () => {
       .expect(409);
   });
 });
+
+function validPng(size: number): Buffer {
+  const buffer = Buffer.alloc(size);
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(buffer);
+  return buffer;
+}

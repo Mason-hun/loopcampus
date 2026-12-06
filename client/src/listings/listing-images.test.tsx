@@ -36,17 +36,13 @@ describe('listing image upload', () => {
   })
 
   it('shows upload progress, previews the completed image and returns association metadata', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
-      cloudName: 'test-cloud',
-      apiKey: '123456789012345',
-      timestamp: 123,
-      folder: 'loopcampus/listings',
-      assetFolder: 'loopcampus/listings',
-      publicId,
-      allowedFormats: ['jpg', 'png', 'webp'],
-      overwrite: false,
-      signature: 'upload-signature',
-    }), { status: 200 }))
+    const open = vi.fn()
+    const setRequestHeader = vi.fn()
+    const send = vi.fn(function (this: TestXhr) {
+      this.upload.onprogress?.({ lengthComputable: true, loaded: 40, total: 100 } as ProgressEvent)
+      this.onload?.(new ProgressEvent('load'))
+    })
+    const fetchMock = vi.fn()
     vi.stubGlobal('fetch', fetchMock)
     vi.stubGlobal('URL', {
       ...URL,
@@ -56,14 +52,12 @@ describe('listing image upload', () => {
     class TestXhr {
       upload: { onprogress: ((event: ProgressEvent) => void) | null } = { onprogress: null }
       status = 200
-      responseText = JSON.stringify({ ...metadata, public_id: publicId, secure_url: metadata.secureUrl })
+      responseText = JSON.stringify(metadata)
       onload: ((event: ProgressEvent) => void) | null = null
       onerror: (() => void) | null = null
-      open() {}
-      send() {
-        this.upload.onprogress?.({ lengthComputable: true, loaded: 40, total: 100 } as ProgressEvent)
-        this.onload?.(new ProgressEvent('load'))
-      }
+      open = open
+      setRequestHeader = setRequestHeader
+      send = send
     }
     vi.stubGlobal('XMLHttpRequest', TestXhr)
     const onChange = vi.fn()
@@ -74,29 +68,23 @@ describe('listing image upload', () => {
 
     expect((await screen.findByRole('img', { name: 'Listing item preview' })).getAttribute('src')).toBe('blob:listing-preview')
     expect(onChange).toHaveBeenCalledWith([metadata])
-    expect(fetchMock).toHaveBeenCalledWith('/api/listings/images/sign', expect.objectContaining({ method: 'POST' }))
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(open).toHaveBeenCalledWith('POST', '/api/listings/images/upload')
+    expect(setRequestHeader).toHaveBeenCalledWith('Authorization', 'Bearer token')
+    expect(send).toHaveBeenCalledWith(expect.any(FormData))
     expect(screen.getByText(/up to 8 MiB each/)).toBeTruthy()
   })
 
   it('retains listing-owned signing for edit uploads', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
-      cloudName: 'test-cloud',
-      apiKey: '123456789012345',
-      timestamp: 123,
-      folder: 'loopcampus/listings',
-      assetFolder: 'loopcampus/listings',
-      publicId,
-      allowedFormats: ['jpg', 'png', 'webp'],
-      overwrite: false,
-      signature: 'upload-signature',
-    }), { status: 200 }))
-    vi.stubGlobal('fetch', fetchMock)
+    const open = vi.fn()
+    vi.stubGlobal('fetch', vi.fn())
     class TestXhr {
       upload = { onprogress: null }
-      status = 200
-      responseText = JSON.stringify({ ...metadata, public_id: publicId, secure_url: metadata.secureUrl })
+      status = 201
+      responseText = JSON.stringify(metadata)
       onload: (() => void) | null = null
-      open() {}
+      setRequestHeader() {}
+      open = open
       send() { this.onload?.() }
     }
     vi.stubGlobal('XMLHttpRequest', TestXhr)
@@ -104,6 +92,6 @@ describe('listing image upload', () => {
 
     await uploadListingImage(new File(['image'], 'book.jpg', { type: 'image/jpeg' }), 'listing-1')
 
-    expect(fetchMock).toHaveBeenCalledWith('/api/listings/listing-1/images/sign', expect.objectContaining({ method: 'POST' }))
+    expect(open).toHaveBeenCalledWith('POST', '/api/listings/listing-1/images/upload')
   })
 })

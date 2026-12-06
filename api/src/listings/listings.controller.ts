@@ -7,11 +7,16 @@ import {
   Post,
   Query,
   Req,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import type { Request } from 'express';
 import type { SafeUser } from '../auth/auth.types';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { MAX_LISTING_IMAGE_BYTES } from './cloudinary.service';
+import type { ImageUploadFile } from './cloudinary.service';
 import {
   BrowseListingsDto,
   CreateListingDto,
@@ -25,19 +30,29 @@ type AuthenticatedRequest = Request & { user: SafeUser };
 export class ListingsController {
   constructor(private readonly listingsService: ListingsService) {}
 
-  @Post('images/sign')
+  @Post('images/upload')
   @UseGuards(JwtAuthGuard)
-  signNewListingImageUpload(@Req() request: AuthenticatedRequest) {
-    return this.listingsService.signNewListingImageUpload(request.user.id);
-  }
-
-  @Post(':id/images/sign')
-  @UseGuards(JwtAuthGuard)
-  signImageUpload(
-    @Param('id') id: string,
+  @UseInterceptors(FileInterceptor('file', {
+    limits: { fileSize: MAX_LISTING_IMAGE_BYTES, files: 1, fields: 0, parts: 1 },
+  }))
+  uploadNewListingImage(
+    @UploadedFile() file: ImageUploadFile | undefined,
     @Req() request: AuthenticatedRequest,
   ) {
-    return this.listingsService.signImageUpload(id, request.user.id);
+    return this.listingsService.uploadNewListingImage(request.user.id, file);
+  }
+
+  @Post(':id/images/upload')
+  @UseGuards(JwtAuthGuard)
+  @UseInterceptors(FileInterceptor('file', {
+    limits: { fileSize: MAX_LISTING_IMAGE_BYTES, files: 1, fields: 0, parts: 1 },
+  }))
+  uploadListingImage(
+    @Param('id') id: string,
+    @UploadedFile() file: ImageUploadFile | undefined,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.listingsService.uploadListingImage(id, request.user.id, file);
   }
 
   @Get()
