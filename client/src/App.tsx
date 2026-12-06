@@ -3,11 +3,14 @@ import type { FormEvent } from 'react'
 import { ApiError, authApi, normalizeEmail, validatePassword, validateUniversityEmail } from './auth/auth-api'
 import { AuthProvider } from './auth/auth-provider'
 import { useAuth } from './auth/use-auth'
+import { MarketplacePage } from './listings/marketplace-page'
 import './App.css'
 
-type View = 'home' | 'register' | 'login' | 'verify' | 'account'
+type View = 'home' | 'marketplace' | 'listing' | 'register' | 'login' | 'verify' | 'account'
 
 function currentView(): View {
+  if (/^\/listings\/[^/]+\/?$/.test(window.location.pathname)) return 'listing'
+  if (window.location.pathname === '/marketplace') return 'marketplace'
   if (window.location.pathname === '/register') return 'register'
   if (window.location.pathname === '/login') return 'login'
   if (window.location.pathname === '/verify-email') return 'verify'
@@ -50,6 +53,7 @@ function AppContent() {
           <span className="brand-mark" aria-hidden="true">↻</span><span>loop<span className="brand-light">campus</span></span>
         </button>
         <nav aria-label="Main navigation">
+          <button className="nav-link" onClick={() => go('/marketplace')}>Browse</button>
           {user ? <button className="nav-link" onClick={() => go('/account')}>My account</button> : <>
             <button className="nav-link" onClick={() => go('/login')}>Log in</button>
             <button className="nav-cta" onClick={() => go('/register')}>Join the community <span aria-hidden="true">↗</span></button>
@@ -62,10 +66,21 @@ function AppContent() {
       {view === 'verify' && <VerifyPage onNavigate={go} />}
       {view === 'account' && (isLoading ? <LoadingPage /> : user ? <AccountPage user={user} onLogout={() => { logout(); go('/') }} /> : <LoadingPage />)}
       {view === 'home' && <HomePage onNavigate={go} />}
+      {view === 'marketplace' && <MarketplacePage onNavigate={go} />}
+      {view === 'listing' && <ListingRoutePlaceholder onNavigate={go} />}
 
       <footer className="footer"><span>LoopCampus · Kisii University</span><span>Make good things go further.</span></footer>
     </div>
   )
+}
+
+function ListingRoutePlaceholder({ onNavigate }: { onNavigate: (path: string) => void }) {
+  return <main className="listing-route-placeholder">
+    <p className="eyebrow">Listing</p>
+    <h1>Details are coming soon.</h1>
+    <p>Listing detail pages are not available yet. Return to the marketplace to keep browsing.</p>
+    <button className="primary-button" onClick={() => onNavigate('/marketplace')}>Back to marketplace</button>
+  </main>
 }
 
 function HomePage({ onNavigate }: { onNavigate: (path: string) => void }) {
