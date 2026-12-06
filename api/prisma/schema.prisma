@@ -1,0 +1,129 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum ListingCategory {
+  BOOKS_AND_ACADEMIC_MATERIALS
+  ELECTRONICS
+  FURNITURE_AND_HOUSEHOLD_ITEMS
+  CLOTHING_AND_PERSONAL_ITEMS
+}
+
+enum ItemCondition {
+  LIKE_NEW
+  GOOD
+  FAIR
+  POOR
+}
+
+enum ExchangeMethod {
+  SALE
+  DONATION
+  EXCHANGE
+}
+
+enum ListingStatus {
+  AVAILABLE
+  RESERVED
+  COMPLETED
+  WITHDRAWN
+}
+
+enum RequestStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  CANCELLED
+}
+
+enum TransactionStatus {
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+model User {
+  id            String   @id @default(cuid())
+  fullName      String
+  email         String   @unique
+  passwordHash  String
+  institution   String   @default("Kisii University")
+  emailVerified Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  listings Listing[] @relation("ListingOwner")
+  requests Request[] @relation("RequestRequester")
+}
+
+model Listing {
+  id              String          @id @default(cuid())
+  ownerId         String
+  title           String
+  description     String
+  category        ListingCategory
+  condition       ItemCondition
+  exchangeMethod  ExchangeMethod
+  price           Decimal?        @db.Decimal(10, 2)
+  desiredExchange String?
+  status          ListingStatus   @default(AVAILABLE)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  owner    User           @relation("ListingOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  images   ListingImage[]
+  requests Request[]
+
+  @@index([status, category, createdAt])
+  @@index([ownerId, status])
+}
+
+model ListingImage {
+  id        String   @id @default(cuid())
+  listingId String
+  url       String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  listing Listing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+
+  @@index([listingId])
+}
+
+model Request {
+  id          String        @id @default(cuid())
+  listingId   String
+  requesterId String
+  message     String?       @db.VarChar(1000)
+  status      RequestStatus @default(PENDING)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  listing     Listing      @relation(fields: [listingId], references: [id], onDelete: Restrict)
+  requester   User         @relation("RequestRequester", fields: [requesterId], references: [id], onDelete: Restrict)
+  transaction Transaction?
+
+  @@index([requesterId, status, createdAt])
+  @@index([listingId, status])
+}
+
+model Transaction {
+  id          String            @id @default(cuid())
+  requestId   String            @unique
+  status      TransactionStatus @default(IN_PROGRESS)
+  handoverAt  DateTime?
+  completedAt DateTime?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  // Request -> requester and listing -> owner identify both participants.
+  request Request @relation(fields: [requestId], references: [id], onDelete: Restrict)
+
+  @@index([status, completedAt])
+}

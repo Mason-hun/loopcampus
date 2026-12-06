@@ -1,6 +1,7 @@
 # Dependencies
 node_modules/
 **/node_modules/
+api/src/generated/prisma/
 
 # Environment variables and secrets
 .env
