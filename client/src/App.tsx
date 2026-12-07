@@ -4,18 +4,33 @@ import { ApiError, authApi, normalizeEmail, validatePassword, validateUniversity
 import { AuthProvider } from './auth/auth-provider'
 import { useAuth } from './auth/use-auth'
 import { MarketplacePage } from './listings/marketplace-page'
+import { CreateListingPage } from './listings/create-listing-page'
+import { ListingDetailPage } from './listings/listing-detail-page'
 import './App.css'
+import './visual-refinements.css'
 
-type View = 'home' | 'marketplace' | 'listing' | 'register' | 'login' | 'verify' | 'account'
+type View = 'home' | 'marketplace' | 'create-listing' | 'listing' | 'register' | 'login' | 'verify' | 'account'
 
-function currentView(): View {
-  if (/^\/listings\/[^/]+\/?$/.test(window.location.pathname)) return 'listing'
-  if (window.location.pathname === '/marketplace') return 'marketplace'
-  if (window.location.pathname === '/register') return 'register'
-  if (window.location.pathname === '/login') return 'login'
-  if (window.location.pathname === '/verify-email') return 'verify'
-  if (window.location.pathname === '/account') return 'account'
+function currentView(path = window.location.pathname): View {
+  if (path === '/listings/new') return 'create-listing'
+  if (/^\/listings\/[^/]+\/?$/.test(path)) return 'listing'
+  if (path === '/marketplace') return 'marketplace'
+  if (path === '/register') return 'register'
+  if (path === '/login') return 'login'
+  if (path === '/verify-email') return 'verify'
+  if (path === '/account') return 'account'
   return 'home'
+}
+
+function listingIdFromPath(path: string): string | null {
+  const match = path.match(/^\/listings\/([^/]+)\/?$/)
+  if (!match) return null
+  try {
+    const id = decodeURIComponent(match[1])
+    return /^[a-z0-9_-]{1,128}$/i.test(id) ? id : null
+  } catch {
+    return null
+  }
 }
 
 function navigate(path: string) {
@@ -24,17 +39,22 @@ function navigate(path: string) {
 }
 
 function AppContent() {
-  const [view, setView] = useState(currentView)
+  const [routePath, setRoutePath] = useState(() => window.location.pathname)
+  const [view, setView] = useState(() => currentView(window.location.pathname))
   const { user, isLoading, logout } = useAuth()
 
   useEffect(() => {
-    const onPopState = () => setView(currentView())
+    const onPopState = () => {
+      const path = window.location.pathname
+      setRoutePath(path)
+      setView(currentView(path))
+    }
     window.addEventListener('popstate', onPopState)
     return () => window.removeEventListener('popstate', onPopState)
   }, [])
 
   useEffect(() => {
-    if (!isLoading && view === 'account' && !user) {
+    if (!isLoading && (view === 'account' || view === 'create-listing') && !user) {
       navigate('/login')
     } else if (!isLoading && user && (view === 'login' || view === 'register' || view === 'home')) {
       navigate('/account')
@@ -43,7 +63,8 @@ function AppContent() {
 
   const go = (path: string) => {
     navigate(path)
-    setView(currentView())
+    setRoutePath(path)
+    setView(currentView(path))
   }
 
   return (
@@ -54,7 +75,10 @@ function AppContent() {
         </button>
         <nav aria-label="Main navigation">
           <button className="nav-link" onClick={() => go('/marketplace')}>Browse</button>
-          {user ? <button className="nav-link" onClick={() => go('/account')}>My account</button> : <>
+          {user ? <>
+            <button className="nav-link" onClick={() => go('/listings/new')}>List an item</button>
+            <button className="nav-link" onClick={() => go('/account')}>My account</button>
+          </> : <>
             <button className="nav-link" onClick={() => go('/login')}>Log in</button>
             <button className="nav-cta" onClick={() => go('/register')}>Join the community <span aria-hidden="true">↗</span></button>
           </>}
@@ -65,22 +89,14 @@ function AppContent() {
       {view === 'login' && <LoginPage onNavigate={go} />}
       {view === 'verify' && <VerifyPage onNavigate={go} />}
       {view === 'account' && (isLoading ? <LoadingPage /> : user ? <AccountPage user={user} onLogout={() => { logout(); go('/') }} /> : <LoadingPage />)}
+      {view === 'create-listing' && (isLoading ? <LoadingPage /> : user ? <CreateListingPage onNavigate={go} /> : <LoadingPage />)}
       {view === 'home' && <HomePage onNavigate={go} />}
       {view === 'marketplace' && <MarketplacePage onNavigate={go} />}
-      {view === 'listing' && <ListingRoutePlaceholder onNavigate={go} />}
+      {view === 'listing' && <ListingDetailPage key={routePath} listingId={listingIdFromPath(routePath)} onNavigate={go} />}
 
       <footer className="footer"><span>LoopCampus · Kisii University</span><span>Make good things go further.</span></footer>
     </div>
   )
-}
-
-function ListingRoutePlaceholder({ onNavigate }: { onNavigate: (path: string) => void }) {
-  return <main className="listing-route-placeholder">
-    <p className="eyebrow">Listing</p>
-    <h1>Details are coming soon.</h1>
-    <p>Listing detail pages are not available yet. Return to the marketplace to keep browsing.</p>
-    <button className="primary-button" onClick={() => onNavigate('/marketplace')}>Back to marketplace</button>
-  </main>
 }
 
 function HomePage({ onNavigate }: { onNavigate: (path: string) => void }) {

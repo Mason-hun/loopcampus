@@ -1,3 +1,59 @@
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;1,500;1,600&display=swap');
-:root{font-family:'DM Sans','Segoe UI',sans-serif;color:#173f35;background:#f6f4ef;font-synthesis:none;text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;font-optical-sizing:auto;font-weight:400;--forest:#173f35;--forest-deep:#12352d;--sage:#e7efe8;--ivory:#f6f4ef;--amber:#dca66a;--muted:#718079;--line:#dce3db;--serif:'Playfair Display',Georgia,serif}
-*{box-sizing:border-box}body{margin:0;min-width:320px;min-height:100vh}button,input{font:inherit}button{cursor:pointer}button:focus-visible,input:focus-visible{outline:3px solid #dca66a;outline-offset:3px}::selection{color:#173f35;background:#dca66a66}
+
+:root {
+  font-family: 'DM Sans', 'Segoe UI', sans-serif;
+  color: #173f35;
+  background: #f6f4ef;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-optical-sizing: auto;
+  font-weight: 400;
+  --forest: #173f35;
+  --forest-deep: #12352d;
+  --sage: #e7efe8;
+  --ivory: #f6f4ef;
+  --amber: #dca66a;
+  --muted: #718079;
+  --text-muted: #63746b;
+  --line: #dce3db;
+  --surface: #fbfaf6;
+  --surface-soft: #edf1eb;
+  --focus-ring: #dca66a;
+  --control-radius: 3px;
+  --card-radius: 3px;
+  --card-shadow: 0 12px 28px #173f3510;
+  --serif: 'Playfair Display', Georgia, serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  margin: 0;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+
+::selection {
+  color: var(--forest);
+  background: #dca66a66;
+}
