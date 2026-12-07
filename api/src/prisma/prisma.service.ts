@@ -1,3 +1,4 @@
+
 import {
   Injectable,
   OnModuleDestroy,
@@ -13,11 +14,19 @@ export class PrismaService
 {
   constructor() {
     const connectionString = process.env.DATABASE_URL;
+
     if (!connectionString) {
-      throw new Error('DATABASE_URL must be configured before starting the API.');
+      throw new Error(
+        'DATABASE_URL must be configured before starting the API.',
+      );
     }
 
-    super({ adapter: new PrismaPg({ connectionString }) });
+    super({
+      adapter: new PrismaPg({ connectionString }),
+      transactionOptions: {
+        maxWait: 15_000,
+      },
+    });
   }
 
   async onModuleInit(): Promise<void> {
