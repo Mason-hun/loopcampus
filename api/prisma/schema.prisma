@@ -55,6 +55,8 @@ model User {
   passwordHash  String
   institution   String   @default("Kisii University")
   emailVerified Boolean  @default(false)
+  emailVerificationTokenHash String?  @unique
+  emailVerificationExpiresAt DateTime?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
@@ -88,6 +90,7 @@ model ListingImage {
   id        String   @id @default(cuid())
   listingId String
   url       String
+  publicId  String?  @unique
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -119,6 +122,8 @@ model Transaction {
   status      TransactionStatus @default(IN_PROGRESS)
   handoverAt  DateTime?
   completedAt DateTime?
+  requesterConfirmedAt DateTime?
+  ownerConfirmedAt DateTime?
   createdAt   DateTime          @default(now())
   updatedAt   DateTime          @updatedAt
 

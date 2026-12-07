@@ -1,75 +1,26 @@
-# React + TypeScript + Vite
+# LoopCampus client
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React, TypeScript and Vite frontend for the LoopCampus Kisii University pilot.
 
-Currently, two official plugins are available:
+## Local setup
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+1. Install Node.js 24 and run `npm install` in `client/`.
+2. Copy `.env.example` to `.env` if you need to override the API URL. Vite ignores `.env` files through the repository `.gitignore`.
+3. Start the NestJS API on port 3000, then run `npm run dev` in `client/`. The `/api` development proxy forwards requests to the API and removes the `/api` prefix.
+4. The frontend expects the API contract at `POST /auth/register`, `POST /auth/verify-email`, `POST /auth/resend-verification`, `POST /auth/login`, and authenticated `GET /auth/me`.
 
-## React Compiler
+For a separately deployed frontend, set `VITE_API_BASE_URL` to the public API origin (for example `https://api.example.edu`). Configure the API's `CLIENT_ORIGIN` with the exact deployed frontend origin. The NestJS API enables CORS without cookies; authentication uses the Bearer token response.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Configure the static frontend host to serve `index.html` for `/verify-email`, `/login`, `/register`, and `/account` so direct email links and reloads resolve to the React app.
 
-## Expanding the ESLint configuration
+## Authentication storage
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+The backend currently returns a Bearer JWT and does not issue an HttpOnly cookie. The client keeps that access token in `localStorage` to restore login after reload, then verifies it with `/auth/me`. This is convenient for the current API but means injected same-origin JavaScript could read the token. A same-site HttpOnly cookie would reduce JavaScript access, but requires coordinated backend cookie, CSRF, and CORS changes. Passwords are held only in form state and verification tokens are submitted from the email link or entered by the user; neither is saved to browser storage.
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+University email verification proves mailbox access only. It does not establish active student enrolment.
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
+## Checks
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
-```
-
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
-
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
-```
+- `npm run build` — TypeScript check and production Vite build.
+- `npm run lint` — ESLint.
+- `npm test` — authentication form and session tests using Vitest.

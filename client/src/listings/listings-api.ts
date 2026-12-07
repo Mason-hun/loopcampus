@@ -1,0 +1,289 @@
+import { getStoredAccessToken } from '../auth/auth-api'
+import type { ListingImageMetadata } from './listing-images-api'
+
+export const LISTING_CATEGORIES = [
+  'BOOKS_AND_ACADEMIC_MATERIALS',
+  'ELECTRONICS',
+  'FURNITURE_AND_HOUSEHOLD_ITEMS',
+  'CLOTHING_AND_PERSONAL_ITEMS',
+] as const
+
+export const ITEM_CONDITIONS = ['LIKE_NEW', 'GOOD', 'FAIR', 'POOR'] as const
+export const EXCHANGE_METHODS = ['SALE', 'DONATION', 'EXCHANGE'] as const
+
+export type ListingCategory = (typeof LISTING_CATEGORIES)[number]
+export type ItemCondition = (typeof ITEM_CONDITIONS)[number]
+export type ExchangeMethod = (typeof EXCHANGE_METHODS)[number]
+
+export interface MarketplaceListing {
+  id: string
+  title: string
+  description: string
+  category: ListingCategory
+  condition: ItemCondition
+  exchangeMethod: ExchangeMethod
+  price: string | number | null
+  desiredExchange: string | null
+  createdAt: string
+  owner: { id: string; fullName: string; institution: string }
+  images: Array<{ id: string; url: string }>
+}
+
+export type ListingStatus = 'AVAILABLE' | 'RESERVED' | 'COMPLETED' | 'WITHDRAWN'
+
+export interface ListingDetail extends Omit<MarketplaceListing, 'images'> {
+  ownerId: string
+  status: ListingStatus
+  updatedAt: string
+  owner: { id: string; fullName: string; institution: string }
+  images: Array<{
+    id: string
+    url: string
+    publicId: string | null
+    createdAt: string
+    updatedAt: string
+  }>
+}
+
+export interface ListingSearch {
+  page: number
+  limit: number
+  q?: string
+  category?: ListingCategory
+  condition?: ItemCondition
+  exchangeMethod?: ExchangeMethod
+}
+
+export interface ListingPage {
+  data: MarketplaceListing[]
+  meta: { page: number; limit: number; total: number; totalPages: number }
+}
+
+export interface CreateListingInput {
+  title: string
+  description: string
+  category: ListingCategory
+  condition: ItemCondition
+  exchangeMethod: ExchangeMethod
+  price?: string
+  desiredExchange?: string
+  images?: ListingImageMetadata[]
+}
+
+export interface CreatedListing {
+  id: string
+}
+
+export interface ListingRequestSummary {
+  id: string
+  listingId: string
+  status: 'PENDING' | 'ACCEPTED' | 'REJECTED' | 'CANCELLED'
+}
+
+export interface CreateListingRequestInput {
+  listingId: string
+  message?: string
+}
+
+export interface CreatedListingRequest {
+  id: string
+  listingId: string
+  status: 'PENDING' | 'ACCEPTED' | 'REJECTED' | 'CANCELLED'
+}
+
+export class ListingNotFoundError extends Error {
+  constructor() {
+    super('This listing is unavailable or could not be found.')
+    this.name = 'ListingNotFoundError'
+  }
+}
+
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')
+
+export async function fetchMyListingRequests(): Promise<ListingRequestSummary[]> {
+  const accessToken = getStoredAccessToken()
+  if (!accessToken) throw new Error('Log in to view your requests.')
+
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE_URL}/requests/mine`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    })
+  } catch (error) {
+    throw new Error('Unable to reach LoopCampus. Check your connection and try again.', { cause: error })
+  }
+  const result = await readRequestResponse(response, 'Your requests could not be loaded. Please try again.')
+  if (!Array.isArray(result) || !result.every(isListingRequestSummary)) {
+    throw new Error('LoopCampus returned an invalid requests response.')
+  }
+  return result
+}
+
+export async function createListingRequest(input: CreateListingRequestInput): Promise<CreatedListingRequest> {
+  const accessToken = getStoredAccessToken()
+  if (!accessToken) throw new Error('Log in to request this item.')
+
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE_URL}/requests`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify({
+        listingId: input.listingId,
+        ...(input.message?.trim() ? { message: input.message.trim() } : {}),
+      }),
+    })
+  } catch (error) {
+    throw new Error('Unable to reach LoopCampus. Check your connection and try again.', { cause: error })
+  }
+  const result = await readRequestResponse(response, 'Your request could not be sent. Please try again.')
+  if (!isListingRequestSummary(result)) throw new Error('LoopCampus returned an invalid request response.')
+  return result
+}
+
+async function readRequestResponse(response: Response, fallback: string): Promise<unknown> {
+  let result: unknown = null
+  try {
+    result = await response.json()
+  } catch {
+    // Use the status-specific or fallback message below.
+  }
+  if (!response.ok) {
+    if (response.status === 401) throw new Error('Your session has expired. Log in and try again.')
+    const payload = result as { message?: string | string[] } | null
+    const message = Array.isArray(payload?.message) ? payload.message.join(' ') : payload?.message
+    throw new Error(message || fallback)
+  }
+  return result
+}
+
+function isListingRequestSummary(value: unknown): value is ListingRequestSummary {
+  if (!value || typeof value !== 'object') return false
+  const request = value as Partial<ListingRequestSummary>
+  return typeof request.id === 'string' && typeof request.listingId === 'string' &&
+    ['PENDING', 'ACCEPTED', 'REJECTED', 'CANCELLED'].includes(String(request.status))
+}
+
+export async function fetchListing(id: string, signal?: AbortSignal): Promise<ListingDetail> {
+  if (!/^[a-z0-9_-]{1,128}$/i.test(id)) throw new Error('This listing link is invalid.')
+
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE_URL}/listings/${encodeURIComponent(id)}`, { signal })
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') throw error
+    throw new Error('Unable to reach the marketplace. Check your connection and try again.', { cause: error })
+  }
+
+  if (response.status === 404) throw new ListingNotFoundError()
+  if (!response.ok) {
+    throw new Error(response.status >= 500
+      ? 'The marketplace is temporarily unavailable. Please try again.'
+      : 'This listing could not be loaded. Please try again.')
+  }
+
+  let result: unknown
+  try {
+    result = await response.json()
+  } catch {
+    throw new Error('The marketplace returned an invalid listing response.')
+  }
+  if (!isListingDetail(result)) throw new Error('The marketplace returned an invalid listing response.')
+  return result
+}
+
+export async function createListing(input: CreateListingInput): Promise<CreatedListing> {
+  const accessToken = getStoredAccessToken()
+  if (!accessToken) throw new Error('Log in to create a listing.')
+
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE_URL}/listings`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify(input),
+    })
+  } catch (error) {
+    throw new Error('Unable to reach LoopCampus. Check your connection and try again.', { cause: error })
+  }
+
+  let result: unknown
+  try {
+    result = await response.json()
+  } catch {
+    result = null
+  }
+
+  if (!response.ok) {
+    const payload = result as { message?: string | string[] } | null
+    const message = Array.isArray(payload?.message)
+      ? payload.message.join(' ')
+      : payload?.message
+    if (response.status === 401) throw new Error('Your session has expired. Log in and try again.')
+    throw new Error(message || 'Your listing could not be created. Please try again.')
+  }
+
+  if (!result || typeof result !== 'object' || !('id' in result) || typeof result.id !== 'string') {
+    throw new Error('LoopCampus returned an invalid listing response.')
+  }
+  return { id: result.id }
+}
+
+export async function fetchListings(
+  search: ListingSearch,
+  signal?: AbortSignal,
+): Promise<ListingPage> {
+  const params = new URLSearchParams({ page: String(search.page), limit: String(search.limit) })
+  if (search.q) params.set('q', search.q)
+  if (search.category) params.set('category', search.category)
+  if (search.condition) params.set('condition', search.condition)
+  if (search.exchangeMethod) params.set('exchangeMethod', search.exchangeMethod)
+
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE_URL}/listings?${params.toString()}`, { signal })
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') throw error
+    throw new Error('Unable to reach the marketplace. Check your connection and try again.', { cause: error })
+  }
+
+  if (!response.ok) {
+    throw new Error(response.status >= 500
+      ? 'The marketplace is temporarily unavailable. Please try again.'
+      : 'Listings could not be loaded. Please try again.')
+  }
+
+  const result = await response.json() as ListingPage
+  if (!result || !Array.isArray(result.data) || !result.meta) {
+    throw new Error('The marketplace returned an invalid response.')
+  }
+  return result
+}
+
+function isListingDetail(value: unknown): value is ListingDetail {
+  if (!value || typeof value !== 'object') return false
+  const listing = value as Partial<ListingDetail>
+  return typeof listing.id === 'string' &&
+    typeof listing.ownerId === 'string' &&
+    typeof listing.title === 'string' &&
+    typeof listing.description === 'string' &&
+    LISTING_CATEGORIES.includes(listing.category as ListingCategory) &&
+    ITEM_CONDITIONS.includes(listing.condition as ItemCondition) &&
+    EXCHANGE_METHODS.includes(listing.exchangeMethod as ExchangeMethod) &&
+    ['AVAILABLE', 'RESERVED', 'COMPLETED', 'WITHDRAWN'].includes(String(listing.status)) &&
+    (listing.price === null || typeof listing.price === 'string' || typeof listing.price === 'number') &&
+    (listing.desiredExchange === null || typeof listing.desiredExchange === 'string') &&
+    typeof listing.createdAt === 'string' &&
+    typeof listing.updatedAt === 'string' &&
+    Boolean(listing.owner && typeof listing.owner.id === 'string' && typeof listing.owner.fullName === 'string' && typeof listing.owner.institution === 'string') &&
+    Array.isArray(listing.images) &&
+    listing.images.every((image) => typeof image.id === 'string' && typeof image.url === 'string' &&
+      (image.publicId === null || typeof image.publicId === 'string') &&
+      typeof image.createdAt === 'string' && typeof image.updatedAt === 'string')
+}
