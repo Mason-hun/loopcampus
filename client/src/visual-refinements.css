@@ -1,0 +1,192 @@
+.nav-cta,
+.primary-button,
+.outline-button,
+.listing-search__submit,
+.pagination__button,
+.create-listing-back,
+.listing-detail-back,
+.create-listing-field input,
+.create-listing-field textarea,
+.create-listing-field select,
+.listing-search,
+.listing-filters select,
+.listing-detail-thumbnail,
+.listing-image-picker__button,
+.listing-image-picker__grid li {
+  border-radius: var(--control-radius);
+}
+
+.listing-card,
+.marketplace-intro,
+.create-listing-form,
+.create-listing-aside,
+.listing-detail-hero-image,
+.listing-detail-image-fallback {
+  border-radius: var(--card-radius);
+}
+
+.listing-card {
+  overflow: hidden;
+  background: var(--surface);
+  box-shadow: none;
+}
+
+.marketplace-intro,
+.marketplace-message--empty {
+  background: var(--surface-soft);
+}
+
+.create-listing-form,
+.listing-search,
+.listing-filters select {
+  background: var(--surface);
+}
+
+.listing-card:hover {
+  box-shadow: var(--card-shadow);
+}
+
+.listing-card__image img,
+.listing-detail-hero-image img,
+.listing-detail-thumbnail img,
+.listing-image-picker__grid img {
+  object-position: center;
+}
+
+.listing-detail-thumbnail:focus-visible,
+.listing-image-picker__grid button:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+
+.listing-search:focus-within {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+
+.listing-filters select:focus-visible,
+.create-listing-field input:focus-visible,
+.create-listing-field textarea:focus-visible,
+.create-listing-field select:focus-visible {
+  outline-offset: 1px;
+}
+
+.listing-search input:focus-visible {
+  outline: none;
+}
+
+.listing-filters select,
+.create-listing-field input,
+.create-listing-field textarea,
+.create-listing-field select {
+  border-radius: var(--control-radius);
+}
+
+.listing-card__meta,
+.listing-card__description,
+.listing-card__footer span,
+.discovery__count,
+.create-listing-field small,
+.create-listing-heading > p:last-child,
+.listing-detail-seller p,
+.listing-detail-note,
+.listing-detail-description p,
+.marketplace-message--empty p {
+  color: var(--text-muted);
+}
+
+.listing-card:focus-within {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+
+.listing-detail-thumbnail:focus-visible {
+  outline-offset: 3px;
+}
+
+.listing-card__image--empty {
+  background: var(--sage);
+}
+
+.listing-detail-image-fallback {
+  background: var(--sage);
+}
+
+.listing-detail-image-fallback__index {
+  color: var(--text-muted);
+}
+
+.listing-detail-image-fallback strong {
+  font-size: clamp(20px, 2.4vw, 25px);
+}
+
+.field input::placeholder,
+.create-listing-field input::placeholder,
+.create-listing-field textarea::placeholder,
+.listing-search input::placeholder {
+  color: #718079;
+  opacity: 1;
+}
+
+button:disabled,
+input:disabled,
+select:disabled,
+textarea:disabled {
+  cursor: not-allowed;
+}
+
+.primary-button:disabled,
+.outline-button:disabled,
+.nav-cta:disabled {
+  cursor: wait;
+}
+
+@media (max-width: 760px) {
+  .topbar {
+    height: auto;
+    min-height: 72px;
+    gap: 12px;
+    padding: 12px 0;
+  }
+
+  .topbar nav {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 7px 12px;
+  }
+
+  .nav-link {
+    padding: 7px 0;
+  }
+
+  .listing-detail-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 500px) {
+  .topbar {
+    align-items: center;
+  }
+
+  .topbar nav {
+    max-width: calc(100% - 132px);
+    gap: 5px 10px;
+  }
+
+  .nav-cta {
+    min-height: 38px;
+    white-space: normal;
+    text-align: center;
+  }
+
+  .listing-card:hover {
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .listing-card:hover {
+    transform: none;
+  }
+}

@@ -16,10 +16,12 @@ export function ListingImagePicker({
   listingId,
   images,
   onChange,
+  onUploadingChange,
 }: {
   listingId?: string
   images: ListingImageMetadata[]
   onChange: (images: ListingImageMetadata[]) => void
+  onUploadingChange?: (uploading: boolean) => void
 }) {
   const [previews, setPreviews] = useState<PreviewImage[]>([])
   const [progress, setProgress] = useState<number | null>(null)
@@ -44,6 +46,7 @@ export function ListingImagePicker({
     }
 
     setBusy(true)
+    onUploadingChange?.(true)
     let nextImages = [...images]
     try {
       for (const file of files) {
@@ -59,6 +62,7 @@ export function ListingImagePicker({
       setError(caught instanceof Error ? caught.message : 'Image upload failed.')
     } finally {
       setBusy(false)
+      onUploadingChange?.(false)
       setProgress(null)
     }
   }
