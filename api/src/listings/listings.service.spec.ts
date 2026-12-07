@@ -385,8 +385,8 @@ describe('ListingsService', () => {
 
     const result = await service.withdraw('listing-1', 'owner-1');
     expect(result.status).toBe(ListingStatus.WITHDRAWN);
-    expect(prismaMock.listing.updateMany).toHaveBeenCalledWith({
-      where: { id: 'listing-1', ownerId: 'owner-1', status: ListingStatus.AVAILABLE },
+    expect(prismaMock.listing.update).toHaveBeenCalledWith({
+      where: { id: 'listing-1' },
       data: { status: ListingStatus.WITHDRAWN },
     });
   });

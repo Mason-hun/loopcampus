@@ -233,27 +233,16 @@ export class ListingsService {
   }
 
   async withdraw(id: string, ownerId: string) {
-    const existing = await this.prisma.listing.findUnique({
-      where: { id },
-      select: { id: true, ownerId: true, status: true },
-    });
-    this.assertOwnerAndEditable(existing, ownerId);
-
     try {
-      const changed = await this.prisma.listing.updateMany({
-        where: {
-          id,
-          ownerId,
-          status: ListingStatus.AVAILABLE,
-        },
-        data: { status: ListingStatus.WITHDRAWN },
-      });
-      if (changed.count !== 1) {
-        throw new ConflictException('Listing is no longer available to withdraw.');
-      }
-      return await this.prisma.listing.findUniqueOrThrow({
-        where: { id },
-        select: publicListingSelect,
+      return await this.prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT "id" FROM "Listing" WHERE "id" = ${id} FOR UPDATE`;
+        const existing = await tx.listing.findUnique({
+          where: { id },
+          select: { id: true, ownerId: true, status: true },
+        });
+        this.assertOwnerAndEditable(existing, ownerId);
+        await tx.listing.update({ where: { id }, data: { status: ListingStatus.WITHDRAWN } });
+        return tx.listing.findUniqueOrThrow({ where: { id }, select: publicListingSelect });
       });
     } catch (error) {
       throw translateDatabaseError(error);

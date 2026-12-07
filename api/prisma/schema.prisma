@@ -122,6 +122,8 @@ model Transaction {
   status      TransactionStatus @default(IN_PROGRESS)
   handoverAt  DateTime?
   completedAt DateTime?
+  requesterConfirmedAt DateTime?
+  ownerConfirmedAt DateTime?
   createdAt   DateTime          @default(now())
   updatedAt   DateTime          @updatedAt
 

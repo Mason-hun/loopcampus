@@ -317,8 +317,8 @@ describe('Listings HTTP flows (e2e)', () => {
       .set('Authorization', `Bearer ${token}`)
       .expect(200);
     expect(response.body.status).toBe('WITHDRAWN');
-    expect(listingMock.updateMany).toHaveBeenCalledWith({
-      where: { id: publicListing.id, ownerId: owner.id, status: 'AVAILABLE' },
+    expect(listingMock.update).toHaveBeenCalledWith({
+      where: { id: publicListing.id },
       data: { status: 'WITHDRAWN' },
     });
 
