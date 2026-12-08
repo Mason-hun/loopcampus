@@ -80,6 +80,32 @@ export interface ListingRequestSummary {
   status: 'PENDING' | 'ACCEPTED' | 'REJECTED' | 'CANCELLED'
 }
 
+export type ListingRequestStatus = ListingRequestSummary['status']
+
+export interface ManagedListingRequest {
+  id: string
+  listingId: string
+  requesterId: string
+  message: string | null
+  status: ListingRequestStatus
+  createdAt: string
+  updatedAt: string
+  requester: { id: string; fullName: string; institution: string }
+  listing: { id: string; ownerId: string; title: string; status: ListingStatus }
+}
+
+export type ListingRequestAction = 'cancel' | 'accept' | 'reject'
+
+export interface AcceptedListingRequest {
+  request: ManagedListingRequest
+  transaction: {
+    id: string
+    requestId: string
+    status: 'IN_PROGRESS'
+    createdAt: string
+  }
+}
+
 export interface CreateListingRequestInput {
   listingId: string
   message?: string
@@ -144,6 +170,65 @@ export async function createListingRequest(input: CreateListingRequestInput): Pr
   return result
 }
 
+export async function fetchMyRequests(signal?: AbortSignal): Promise<ManagedListingRequest[]> {
+  return fetchManagedRequests('mine', signal)
+}
+
+export async function fetchReceivedRequests(signal?: AbortSignal): Promise<ManagedListingRequest[]> {
+  return fetchManagedRequests('received', signal)
+}
+
+async function fetchManagedRequests(
+  view: 'mine' | 'received',
+  signal?: AbortSignal,
+): Promise<ManagedListingRequest[]> {
+  const accessToken = getStoredAccessToken()
+  if (!accessToken) throw new Error('Log in to view your requests.')
+
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE_URL}/requests/${view}`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      signal,
+    })
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') throw error
+    throw new Error('Unable to reach LoopCampus. Check your connection and try again.', { cause: error })
+  }
+
+  const result = await readRequestResponse(response, 'Requests could not be loaded. Please try again.')
+  if (!Array.isArray(result) || !result.every(isManagedListingRequest)) {
+    throw new Error('LoopCampus returned an invalid requests response.')
+  }
+  return result
+}
+
+export async function updateListingRequest(
+  id: string,
+  action: ListingRequestAction,
+): Promise<ManagedListingRequest | AcceptedListingRequest> {
+  const accessToken = getStoredAccessToken()
+  if (!accessToken) throw new Error('Log in to manage requests.')
+
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE_URL}/requests/${encodeURIComponent(id)}/${action}`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${accessToken}` },
+    })
+  } catch (error) {
+    throw new Error('Unable to reach LoopCampus. Check your connection and try again.', { cause: error })
+  }
+
+  const result = await readRequestResponse(response, 'The request could not be updated. Please try again.')
+  if (action === 'accept') {
+    if (!isAcceptedListingRequest(result)) throw new Error('LoopCampus returned an invalid acceptance response.')
+    return result
+  }
+  if (!isManagedListingRequest(result)) throw new Error('LoopCampus returned an invalid request response.')
+  return result
+}
+
 async function readRequestResponse(response: Response, fallback: string): Promise<unknown> {
   let result: unknown = null
   try {
@@ -165,6 +250,32 @@ function isListingRequestSummary(value: unknown): value is ListingRequestSummary
   const request = value as Partial<ListingRequestSummary>
   return typeof request.id === 'string' && typeof request.listingId === 'string' &&
     ['PENDING', 'ACCEPTED', 'REJECTED', 'CANCELLED'].includes(String(request.status))
+}
+
+function isManagedListingRequest(value: unknown): value is ManagedListingRequest {
+  if (!value || typeof value !== 'object') return false
+  const request = value as Partial<ManagedListingRequest>
+  return typeof request.id === 'string' &&
+    typeof request.listingId === 'string' &&
+    typeof request.requesterId === 'string' &&
+    (request.message === null || typeof request.message === 'string') &&
+    ['PENDING', 'ACCEPTED', 'REJECTED', 'CANCELLED'].includes(String(request.status)) &&
+    typeof request.createdAt === 'string' &&
+    typeof request.updatedAt === 'string' &&
+    Boolean(request.requester && typeof request.requester.id === 'string' &&
+      typeof request.requester.fullName === 'string' && typeof request.requester.institution === 'string') &&
+    Boolean(request.listing && typeof request.listing.id === 'string' &&
+      typeof request.listing.ownerId === 'string' && typeof request.listing.title === 'string' &&
+      ['AVAILABLE', 'RESERVED', 'COMPLETED', 'WITHDRAWN'].includes(String(request.listing.status)))
+}
+
+function isAcceptedListingRequest(value: unknown): value is AcceptedListingRequest {
+  if (!value || typeof value !== 'object') return false
+  const result = value as Partial<AcceptedListingRequest>
+  return isManagedListingRequest(result.request) &&
+    Boolean(result.transaction && typeof result.transaction.id === 'string' &&
+      result.transaction.requestId === result.request.id && result.transaction.status === 'IN_PROGRESS' &&
+      typeof result.transaction.createdAt === 'string')
 }
 
 export async function fetchListing(id: string, signal?: AbortSignal): Promise<ListingDetail> {
