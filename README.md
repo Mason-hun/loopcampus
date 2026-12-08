@@ -1,135 +1,117 @@
 # LoopCampus
 
-LoopCampus is a university-focused circular economy marketplace for the Kisii University community. It is intended to help students pass useful belongings to other students through resale, donation and exchange. Informal channels can make it hard to find items and coordinate with confidence; LoopCampus is being built to make that reuse journey easier to discover and manage.
+LoopCampus is a campus reuse marketplace for the Kisii University community. It supports listings for sale, donation, or exchange and helps students coordinate item requests.
 
 ## Sustainable Development Goal alignment
 
-LoopCampus aligns with **UN Sustainable Development Goal 12: Responsible Consumption and Production**, especially target 12.5 (reducing waste through prevention, reduction, recycling and reuse) and target 12.8 (promoting awareness of sustainable lifestyles). The product supports reuse; it does not currently calculate or claim measured environmental savings.
+LoopCampus supports **UN Sustainable Development Goal 12: Responsible Consumption and Production**, particularly target 12.5 (waste prevention and reduction through reuse) and target 12.8 (awareness of sustainable lifestyles). The application does not currently calculate or claim measured environmental savings.
 
-## Project status and features
+## Status
 
-This repository is an MVP in progress. The backend foundation and authentication journey are implemented, but the complete marketplace experience is not yet available.
+The current branch contains working client journeys for authentication, marketplace discovery, listing creation and detail, image upload, request submission, and request management. Backend APIs additionally implement listing editing and the exchange transaction lifecycle; those workflows are not yet exposed end-to-end in the client.
 
-### Implemented in the current branch
+### Implemented
 
-- Student account registration for the `kisiiuniversity.ac.ke` email domain, email verification, login, JWT-protected identity lookup and logout in the client.
-- PostgreSQL data model and Prisma migrations for users, listings, listing images, requests and transactions.
-- Listing API for creating, browsing, filtering, searching, viewing, editing and withdrawing available listings. Listing exchange terms are validated by the API and database constraints.
-- Cloudinary image upload API with authenticated ownership checks. The current working tree includes an uncommitted change that accepts multipart files at the API, enforces an 8 MiB ingress limit, checks image signatures and forwards accepted images to Cloudinary. The client upload utility/picker changes for this flow are also uncommitted. The committed Cloudinary milestone supports listing image association; the stricter server-side upload path still requires review and commit.
-- A minimal responsive landing and authentication interface, account view, and a reusable listing image picker component.
+**Backend**
+- Registration restricted to `kisiiuniversity.ac.ke`, email verification, login, and JWT-protected identity lookup.
+- Listing creation, browsing/search/filtering, detail retrieval, owner-authorized editing and withdrawal.
+- Authenticated Cloudinary uploads for JPEG, PNG, and WebP listing images, limited to 8 MiB per image.
+- Request submission and management. Owners can accept or reject requests; requesters can cancel pending requests.
+- Exchange lifecycle: accepting a request reserves the listing and creates a transaction; either participant can confirm completion, which completes the transaction once both confirm. Participants can cancel an in-progress transaction, restoring listing availability.
 
-Email verification confirms access to a university mailbox; it does not prove current student enrolment.
+**Client workflows**
+- Register, verify email, log in, restore the signed-in session, view account details, and log out.
+- Browse, search and filter the marketplace; view listing details; create listings with photos; submit requests.
+- Review sent and received requests, and cancel, accept, or reject eligible requests.
 
-### Not implemented yet
+There is no client listing-edit screen or transaction confirmation/management screen yet. Email verification confirms access to a university mailbox, not current student enrolment.
 
-- Marketplace browsing and listing-management screens in the React application. Backend listing endpoints exist, but the frontend does not yet provide complete marketplace journeys.
-- Request creation and management endpoints, transaction handover/completion workflows, and the full user dashboard. Request and Transaction are currently represented in the database model only.
-- Production deployment and publicly verified application URLs.
-- Measured reuse or environmental impact reporting.
+## Stack and architecture
 
-## Technology and architecture
+- **Client:** React 19, TypeScript, Vite 8; a single-page app with browser-history navigation.
+- **API:** NestJS 12, TypeScript, Node.js; REST controllers, DTO validation, services, JWT guards and request throttling.
+- **Data:** PostgreSQL and Prisma 7; runtime queries use `DATABASE_URL`, while Prisma CLI migrations use `DIRECT_URL`.
+- **Integrations:** Resend for verification email; Cloudinary for listing images. Image files are stored in Cloudinary, not PostgreSQL.
+- **Tests and quality:** Jest/Supertest for the API, Vitest/Testing Library for the client, Oxlint for the API, ESLint for the client.
 
-| Area | Technology |
-| --- | --- |
-| Frontend | React, TypeScript, Vite |
-| Backend | NestJS, TypeScript, Node.js |
-| Persistence | PostgreSQL, Prisma 7, `@prisma/adapter-pg` |
-| Authentication | bcryptjs password hashing, JWT bearer authentication, Resend verification email |
-| Listing images | Cloudinary; image binaries are stored outside PostgreSQL |
-| Quality tools | Jest, Supertest, Vitest, ESLint, Oxlint |
+Resend email verification has been tested successfully with a real inbox. Production email delivery and sender-domain readiness have not been verified; production deployment and production Cloudinary integration have not been verified.
 
-The client is a Vite single-page application. It calls the NestJS REST API. In local development Vite proxies `/api` to `http://localhost:3000` and removes the `/api` prefix. NestJS uses `DATABASE_URL` for pooled runtime connections; Prisma CLI configuration uses `DIRECT_URL` for migrations. Controllers handle HTTP, services hold domain behavior, DTOs validate input, guards protect authenticated operations and Prisma provides persistence.
+The React client communicates with the NestJS REST API. Controllers handle HTTP requests, DTOs validate incoming data, and services contain business logic. Guards enforce authentication and protect restricted operations; services check ownership and participant authorization. Prisma provides database access and persistence. In local development, Vite proxies `/api` to `http://localhost:3000` and strips the prefix. For separate production services, the client must call the public API origin and the API must allow the deployed client origin through CORS.
 
-## Local development
+## Local setup
 
-Use Node.js 24 and npm. Install dependencies separately for the API and client.
-
-### 1. Configure the API
+Use Node.js supported by Vite 8 (Node 22.12+ is recommended) and npm. Install dependencies separately:
 
 ```powershell
 cd api
-npm install
+npm.cmd install
 Copy-Item .env.example .env
 ```
 
-Set the placeholders in `api/.env` for a LoopCampus PostgreSQL database and the services you intend to use. Keep the file private and untracked. `DATABASE_URL` is the pooled runtime URL; `DIRECT_URL` is the direct database URL used by Prisma CLI. The API also needs `JWT_SECRET` (at least 32 bytes). Resend and Cloudinary values are needed for those integrations.
-
-Generate Prisma Client and check the schema:
+Set `DATABASE_URL` to the PostgreSQL runtime connection, `DIRECT_URL` to the direct connection used by Prisma CLI, and `JWT_SECRET` to a random secret of at least 32 bytes. Set the email and Cloudinary values to use those integrations. Keep `.env` private and untracked.
 
 ```powershell
-npm run prisma:generate
-npm run prisma:validate
+npm.cmd run prisma:generate
+npm.cmd run prisma:validate
+npm.cmd run db:migrate:deploy
+npm.cmd run start:dev
 ```
 
-For a fresh, dedicated development database, apply the checked-in migrations with `npm run db:migrate:deploy`. To author a new migration, use `npm run db:migrate:dev -- --name descriptive_change` only against a dedicated development database, never a shared/production database. Prisma CLI uses `DIRECT_URL`. Check migration state with `npm run db:migrate:status`.
-
-Start the API:
-
-```powershell
-npm run start:dev
-```
-
-The API defaults to port `3000`.
-
-### 2. Configure and start the client
+Only apply the checked-in migrations to a database you intend to initialize. Use a dedicated development database for migration authoring with `npm.cmd run db:migrate:dev -- --name descriptive_change`; Prisma CLI reads `DIRECT_URL`.
 
 In another terminal:
 
 ```powershell
 cd client
-npm install
+npm.cmd install
 Copy-Item .env.example .env
-npm run dev
+npm.cmd run dev
 ```
 
-The local Vite proxy routes `/api/auth/...` to the API. The `client/.env.example` value `VITE_API_BASE_URL=/api` is appropriate for local development. The default frontend development port is `5173`.
+The Vite development server defaults to `http://localhost:5173`; the API defaults to port `3000`.
 
-### Environment variables
+## Environment variables
 
-Examples contain placeholders only; configure real values in local environment files or your deployment provider's secret manager.
+Names match `api/.env.example` and `client/.env.example`. Supply real values through local environment files or a deployment secret manager; never commit secrets.
 
 | Variable | Used by | Purpose |
 | --- | --- | --- |
-| `DATABASE_URL` | API | Pooled PostgreSQL runtime connection |
-| `DIRECT_URL` | API/Prisma CLI | Direct PostgreSQL connection for Prisma CLI and migrations |
-| `PORT` | API | HTTP listen port; defaults to `3000` |
-| `CLIENT_ORIGIN` | API | Comma-separated allowed browser origins for CORS |
-| `JWT_SECRET` | API | Strong JWT signing/verification secret, minimum 32 bytes |
-| `RESEND_API_KEY` | API | Resend email delivery credential |
-| `RESEND_FROM_EMAIL` | API | Configured sender identity for verification email |
-| `FRONTEND_URL` | API | Base frontend URL used to construct verification links |
-| `CLOUDINARY_CLOUD_NAME` | API | Cloudinary account cloud name |
+| `DATABASE_URL` | API | PostgreSQL runtime connection (Neon pooler in the intended setup) |
+| `DIRECT_URL` | API / Prisma CLI | Direct PostgreSQL connection for Prisma CLI and migrations |
+| `PORT` | API | Listen port; defaults to `3000` |
+| `CLIENT_ORIGIN` | API | Comma-separated allowed browser origins; defaults to local Vite origin |
+| `JWT_SECRET` | API | JWT signing secret; at least 32 bytes |
+| `RESEND_API_KEY` | API | Resend API credential |
+| `RESEND_FROM_EMAIL` | API | Sender identity configured in Resend |
+| `FRONTEND_URL` | API | Base URL used to construct `/verify-email` links |
+| `CLOUDINARY_CLOUD_NAME` | API | Cloudinary cloud name |
 | `CLOUDINARY_API_KEY` | API | Cloudinary API key |
-| `CLOUDINARY_API_SECRET` | API only | Cloudinary signing/upload secret; never expose to the browser |
-| `VITE_API_BASE_URL` | Client | API base URL; `/api` locally or the public API origin when deployed separately |
+| `CLOUDINARY_API_SECRET` | API only | Cloudinary signing secret; never expose to the client |
+| `VITE_API_BASE_URL` | Client | API base; `/api` locally, public API origin when deployed separately |
 
-Variable names are taken from `api/.env.example` and `client/.env.example`. Do not commit `.env` files.
+## Routes and available scripts
 
-## Commands
+Client paths: `/`, `/marketplace`, `/listings/new`, `/listings/:id`, `/requests`, `/register`, `/login`, `/verify-email`, and `/account`. The client uses a small custom `history`/`popstate` router rather than a routing library.
 
-Run commands from the corresponding `api/` or `client/` directory.
+Run scripts from `api/` or `client/`:
 
 | Purpose | API | Client |
 | --- | --- | --- |
-| Development server | `npm run start:dev` | `npm run dev` |
-| Production build | `npm run build` | `npm run build` |
+| Development | `npm run start:dev` | `npm run dev` |
+| Build | `npm run build` | `npm run build` |
 | Lint | `npm run lint` | `npm run lint` |
-| Unit tests | `npm test -- --runInBand` | `npm test` |
+| Tests | `npm test -- --runInBand` | `npm test` |
 | E2E tests | `npm run test:e2e -- --runInBand` | — |
-| Prisma validation | `npm run prisma:validate` | — |
-| Prisma client generation | `npm run prisma:generate` | — |
-| Migration status | `npm run db:migrate:status` | — |
-
-These commands are the package scripts/configured test commands; this documentation update does not claim that the suites were run.
+| Prisma | `npm run prisma:generate`, `npm run prisma:validate` | — |
+| Migration status / deploy | `npm run db:migrate:status`, `npm run db:migrate:deploy` | — |
+| Production start / preview | `npm run start:prod` | `npm run preview` |
 
 ## Screenshots
 
-Screenshots were not available in the repository when this document was prepared.
+- `[Screenshot placeholder: current landing page]`
+- `[Screenshot placeholder: marketplace and listing detail]`
+- `[Screenshot placeholder: listing creation and request management]`
 
-- `[Screenshot placeholder: LoopCampus landing page]`
-- `[Screenshot placeholder: registration and email verification]`
-- `[Screenshot placeholder: marketplace listing experience when implemented]`
+## Planned work and deployment
 
-## Deployment
-
-No deployed frontend or backend URL has been verified. See [DEPLOYMENT.md](DEPLOYMENT.md) for the intended Vercel, Render and Neon setup and remaining deployment steps.
+Planned work includes a broader Workspace experience, Admin workflows, client listing editing and transaction confirmation, and production deployment. No production deployment has been verified. See [DEPLOYMENT.md](DEPLOYMENT.md) for the intended hosting setup and its verification checklist.
