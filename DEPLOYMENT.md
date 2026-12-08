@@ -1,107 +1,74 @@
-# LoopCampus deployment guide
+# LoopCampus deployment
 
-## Status
+## Status: intended, not verified
 
-This document describes the intended deployment architecture; it does not record a completed deployment. No Vercel or Render configuration file or verified public application URL was found in the repository. The repository includes Neon-oriented PostgreSQL environment documentation, but this review did not connect to or inspect a live database. Deployment, email delivery and Cloudinary delivery therefore remain unverified.
+The intended arrangement is a Vercel-hosted Vite client, a Render-hosted NestJS API, Neon PostgreSQL, Resend email, and Cloudinary images. No Vercel or Render deployment configuration or verified public application URL is present in the repository. The Neon development connection and migration status have been verified, with all four checked-in migrations applied. This does not verify a production database, which has not been configured. Production deployment, sender-domain authorization and delivery to arbitrary recipients, and production Cloudinary integration remain unverified.
 
-## Intended architecture
+## Vercel client
 
-- **Frontend:** Vercel static hosting for the Vite build output (`client/dist`).
-- **API:** Render Node.js web service with the API working directory set to `api/`.
-- **Database:** PostgreSQL on Neon. Use a pooled URL for API runtime and a direct URL for Prisma CLI migrations.
-- **Email:** Resend, called by the API for verification messages.
-- **Images:** Cloudinary, called by the API. `CLOUDINARY_API_SECRET` belongs only in the Render service environment.
+Configure a Vercel project with `client/` as its root directory:
 
-These providers are the intended arrangement, not a verified deployment. The commands below are based on the existing package scripts. Confirm provider-specific settings and service health during deployment.
-
-## Build and start commands
-
-### Vercel frontend
-
-Configure the Vercel project root as `client/`:
-
-- Install: `npm install` (or the provider's lockfile-aware install command)
-- Build: `npm run build`
+- Install command: `npm install`
+- Build command: `npm run build` (`tsc -b && vite build`)
 - Output directory: `dist`
-- Build-time environment: `VITE_API_BASE_URL` set to the public API origin, for example `https://<your-render-service>.onrender.com` (placeholder only)
+- Set `VITE_API_BASE_URL` to the public API origin, without an `/api` suffix.
+- Add an SPA rewrite from application paths to `/index.html`. No Vercel rewrite configuration is checked in; verify direct visits and reloads after configuring it.
 
-Vite's build script runs `tsc -b && vite build`. The local `/api` proxy exists only in `client/vite.config.ts` for the development server; it does not proxy production traffic.
+The custom client router handles `/`, `/marketplace`, `/listings/new`, `/listings/:id`, `/requests`, `/register`, `/login`, `/verify-email`, and `/account`. Vite's `/api` proxy is development-only and does not proxy production requests.
 
-### Render API
+## Render API
 
-Configure the service root directory as `api/`:
+Create a Node web service rooted at `api/`:
 
 - Build command: `npm install && npm run build`
 - Start command: `npm run start:prod`
+- Optional health-check path: `/` (the API has a root GET endpoint).
 
-The scripts resolve to `prisma generate && nest build` and `node dist/main`, respectively. The build runs Prisma Client generation, and Prisma's checked-in configuration reads `DIRECT_URL`; supply the required environment at build time where the configured Prisma CLI evaluates it. The running API needs `DATABASE_URL` and `JWT_SECRET` at minimum, plus service configuration for enabled features. Render supplies `PORT` to the process; the API reads `PORT` and otherwise defaults to `3000`.
+The build script runs `prisma generate && nest build`; `api/prisma7.config.ts` reads `DIRECT_URL`, so make that variable available during the build as well as for migrations. The running service needs `DATABASE_URL` and `JWT_SECRET`; configure the remaining values below for enabled integrations. The API listens on Render's `PORT` or defaults to `3000`.
+
+Set `CLIENT_ORIGIN` to the exact deployed client origin (comma-separated if more are needed). The API enables CORS for these origins, without credentialed cookies; authentication uses bearer JWTs.
+
+## Neon and Prisma
+
+The environment example and Prisma configuration distinguish pooled API traffic from direct Prisma CLI access:
+
+- `DATABASE_URL`: Neon pooled PostgreSQL connection used by the API at runtime.
+- `DIRECT_URL`: Neon direct connection used by Prisma CLI, including migrations.
+
+The schema and four checked-in migrations are under `api/prisma/`. The Neon development connection and migration status have been verified; all four checked-in migrations are applied there. The production deployment database has not been configured or verified. Before a production deployment, verify that both URLs point to the intended production database/branch, review migration SQL and run `npm run db:migrate:status` from `api/`. Apply reviewed migrations with `npm run db:migrate:deploy` against the verified target. Use `db:migrate:dev` only with a dedicated development database to author migrations.
 
 ## Environment variables
 
-Set values through each provider's environment configuration. The names below match `api/.env.example` and `client/.env.example`; do not copy actual credentials into documentation or source control.
+Configure these values in provider secret/environment settings, not in source control:
 
-### Render API
-
-| Variable | Required use |
+| Variable | API use |
 | --- | --- |
-| `DATABASE_URL` | Pooled Neon PostgreSQL connection for runtime queries |
-| `DIRECT_URL` | Direct Neon connection for Prisma CLI generation/migrations |
-| `JWT_SECRET` | Strong secret of at least 32 bytes |
-| `PORT` | Render-provided listener port; the API defaults to 3000 if absent |
-| `CLIENT_ORIGIN` | Exact deployed frontend origin, e.g. `https://<your-vercel-domain>`; multiple origins are comma-separated |
-| `FRONTEND_URL` | Deployed frontend origin used in verification links |
-| `RESEND_API_KEY` | Resend credential required for email delivery |
-| `RESEND_FROM_EMAIL` | Sender identity configured for Resend |
+| `DATABASE_URL` | Pooled PostgreSQL runtime connection |
+| `DIRECT_URL` | Direct PostgreSQL connection for Prisma CLI/build/migrations |
+| `JWT_SECRET` | Random secret of at least 32 bytes |
+| `PORT` | Render-provided listener port |
+| `CLIENT_ORIGIN` | Exact client origin(s) allowed by CORS |
+| `FRONTEND_URL` | Client base URL used in verification links |
+| `RESEND_API_KEY` | Resend API credential |
+| `RESEND_FROM_EMAIL` | Sender identity accepted by the Resend account |
 | `CLOUDINARY_CLOUD_NAME` | Cloudinary cloud name |
 | `CLOUDINARY_API_KEY` | Cloudinary API key |
-| `CLOUDINARY_API_SECRET` | Cloudinary secret; API service only |
+| `CLOUDINARY_API_SECRET` | Cloudinary API secret; API only |
 
-### Vercel frontend
+Set `VITE_API_BASE_URL` on Vercel to the public Render API origin. Vite embeds `VITE_*` values in client code: do not put database, JWT, Resend, or Cloudinary secrets there.
 
-| Variable | Value |
-| --- | --- |
-| `VITE_API_BASE_URL` | Public Render API origin; no `/api` suffix is required by the current frontend API module |
+## Resend sender requirements
 
-Vite exposes `VITE_*` values in the browser bundle. Never put database credentials, JWT secrets, Resend credentials or Cloudinary API secrets in Vercel frontend variables.
+The API sends from the configured `RESEND_FROM_EMAIL`; the example value is only a placeholder. Resend's `onboarding@resend.dev` test sender is limited to sending to the email address associated with the Resend account. To send verification messages to other recipients, verify a domain in Resend and use a sender identity on that verified domain, subject to the account's current sending limits and policies. LoopCampus email verification was successfully tested with a real institutional inbox in development. Production sender-domain authorization and delivery to arbitrary university recipients remain unverified.
 
-## Database migration procedure
+## Cloudinary
 
-The Prisma schema and migration SQL are in `api/prisma/` and `api/prisma/migrations/`. Prisma CLI configuration in `api/prisma7.config.ts` uses `DIRECT_URL`; the application Prisma service uses `DATABASE_URL`.
+The API requires `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET`. Keep the secret on the API service only. The implementation accepts one JPEG, PNG, or WebP image up to 8 MiB per upload, checks image content, and uploads to the fixed `loopcampus/listings` folder. This reflects repository code; it does not verify any production Cloudinary account or upload.
 
-Before release:
+## Release checks
 
-1. Configure and independently verify that `DIRECT_URL` points to the intended LoopCampus database and `DATABASE_URL` to its runtime pool.
-2. From `api/`, inspect pending migrations with `npm run db:migrate:status`.
-3. Review the checked-in migration SQL and take the database backup/operational precautions required by the database owner.
-4. Apply migrations with `npm run db:migrate:deploy` against the intended environment.
-5. Deploy/start the API after migration completion and verify service health through the deployment platform.
-
-`npm run db:migrate:dev -- --name descriptive_change` is for authoring migrations against a dedicated development database. Do not use it against a shared/production database. Do not run reset commands against a deployed database. The migration status of any hosted database has not been verified in this documentation task.
-
-## Frontend/API communication and CORS
-
-The frontend sends requests to `VITE_API_BASE_URL`. Locally, the value `/api` is handled by Vite's dev proxy to `http://localhost:3000`, with `/api` stripped before forwarding. For separate production services, set the full public API origin in Vercel and set Render's `CLIENT_ORIGIN` to the exact Vercel origin. The NestJS bootstrap enables CORS for the comma-separated origins in `CLIENT_ORIGIN`, allows the API's configured HTTP methods and `Content-Type`/`Authorization` headers, and does not enable credentialed cookies. Authentication uses bearer JWTs.
-
-## SPA routes
-
-The client uses browser history paths including `/`, `/register`, `/login`, `/verify-email` and `/account`. Configure the static host to rewrite unknown paths to `/index.html` so direct visits, reloads and verification email links load the React application. Vercel typically needs a rewrite rule for this behavior; no such deployment rewrite configuration is currently checked in. Confirm the rule with direct-route and reload checks after setup.
-
-## External services
-
-### Resend
-
-Configure `RESEND_API_KEY`, `RESEND_FROM_EMAIL` and `FRONTEND_URL` on the API service. Complete any required sender/domain verification in Resend and ensure the sender is permitted for the account. The repository configuration alone does not establish that emails are deliverable; actual receipt has not been verified.
-
-### Cloudinary
-
-Configure `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` and `CLOUDINARY_API_SECRET` on the API service only. The upload service uses the fixed `loopcampus/listings` folder and checks image inputs. The current uncommitted working-tree implementation adds an API-ingress limit of 8,388,608 bytes before the API forwards the image to Cloudinary; review and commit that change before treating the strict limit as part of a release. No Cloudinary production account configuration or upload has been verified here.
-
-## Outstanding deployment steps
-
-- Provision/confirm separate development and production Neon connection strings and validate their targets.
-- Configure Vercel and Render services, environment variables, Vite API origin, CORS origin and SPA rewrite.
-- Apply reviewed migrations with `db:migrate:deploy` only after verifying the target database.
-- Configure an authorized Resend sender and validate real delivery.
-- Configure Cloudinary credentials and validate a production upload, including size-limit behavior after the current working-tree change is reviewed and committed.
-- Run the documented build, lint and test suites in the release environment and record their actual results.
-- Record public deployment URLs only after deployment and direct verification.
+1. Configure and verify provider settings, service secrets, allowed origins, SPA rewrites, and database targets.
+2. Review migration SQL and confirm the intended database before running `db:migrate:deploy`.
+3. Build and deploy both services; check the API root endpoint and direct client routes.
+4. Verify real verification-email delivery with an authorized sender and test a Cloudinary upload.
+5. Run the documented API/client tests and record results. Do not describe the deployment or integrations as production-verified until those checks have succeeded.

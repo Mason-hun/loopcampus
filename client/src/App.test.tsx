@@ -126,4 +126,30 @@ describe('LoopCampus authentication forms', () => {
       body: JSON.stringify({ email: 'student@kisiiuniversity.ac.ke', password: 'a-secure-password' }),
     }))
   })
+
+  it('redirects unauthenticated visitors away from the requests route', async () => {
+    window.history.replaceState({}, '', '/requests')
+    render(<App />)
+    expect(await screen.findByRole('heading', { name: 'Good to see you.' })).toBeTruthy()
+    await waitFor(() => expect(window.location.pathname).toBe('/login'))
+  })
+
+  it('shows the signed-in Requests navigation and opens the protected requests page', async () => {
+    localStorage.setItem('loopcampus.accessToken', 'stored-bearer-token')
+    window.history.replaceState({}, '', '/account')
+    const fetchMock = vi.mocked(fetch)
+    fetchMock.mockImplementation(async (input) => String(input) === '/api/auth/me'
+      ? jsonResponse(safeUser())
+      : jsonResponse([]))
+    const user = userEvent.setup()
+    render(<App />)
+
+    expect(await screen.findByRole('heading', { name: 'Welcome, Amina.' })).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Requests' }))
+    expect(await screen.findByRole('tab', { name: 'My Requests' })).toBeTruthy()
+    expect(window.location.pathname).toBe('/requests')
+    expect(fetchMock).toHaveBeenCalledWith('/api/requests/mine', expect.objectContaining({
+      headers: { Authorization: 'Bearer stored-bearer-token' },
+    }))
+  })
 })

@@ -1,33 +1,26 @@
-# Individual contributions
+# Contributions and milestones
 
-## Contribution basis
+LoopCampus is a solo project. This summary is derived from the visible Git history: all 12 commits inspected are attributed to the same Git author, `Mason-hun`, and no additional collaborator or review is evidenced in that history. Author metadata is not independent identity verification. No private email addresses are reproduced here.
 
-This summary is based on the available Git history for `feat/listings-api-foundation` and the current repository working tree. The six visible commits from the repository initialization through the current branch all show the same Git author, `Mason-hun`. No collaborator, pull request, review or other contributor is evidenced by this history. Commit author metadata is used as repository evidence and does not by itself verify a person's legal identity.
+## Committed milestones
 
-## Committed work
+| Commit | Date | Milestone |
+| --- | --- | --- |
+| `66b4d97` | 2026-12-06 | Initialized the React/Vite client and NestJS API. |
+| `7f89a6b` | 2026-12-06 | Added the Prisma/PostgreSQL foundation and initial database workflow. |
+| `64219b8` | 2026-12-06 | Updated API dependency overrides for security fixes. |
+| `b2ea757` | 2026-12-06 | Implemented authentication APIs and client registration, verification, login, and account flow. |
+| `c15b8f3` | 2026-12-06 | Added listing management API and tests. |
+| `cb685d3` | 2026-12-06 | Added Cloudinary listing-image upload and association. |
+| `c5fc697` | 2026-12-06 | Added initial capstone documentation. |
+| `e369183` | 2026-12-06 | Enforced server-side image upload constraints. |
+| `e1d56e2` | 2026-12-06 | Added marketplace discovery client experience. |
+| `80e69d0` | 2026-12-07 | Implemented request and transaction lifecycle APIs. |
+| `758d515` | 2026-12-07 | Added client listing creation, detail, image, and request-submission workflows. |
+| `bb8c79b` | 2026-12-08 | Added client request-management page. |
 
-The following milestones are committed in the branch history:
+These are committed code milestones, not claims that test suites passed or production integrations or deployments were verified. Resend email verification was successfully tested with a real institutional inbox in development; production sender-domain authorization and delivery, and production Cloudinary integration, remain unverified.
 
-- `66b4d97` — initialized the React/Vite client and NestJS API project structure.
-- `7f89a6b` — established the Prisma/PostgreSQL database foundation, schema, migration workflow and Prisma service.
-- `64219b8` — added backend dependency security overrides.
-- `b2ea757` — integrated the frontend registration, email verification, login, persistent auth state, protected account route and logout with the authentication API.
-- `c15b8f3` — implemented listing management and discovery endpoints with validation, authorization, filtering, pagination and tests.
-- `cb685d3` — added Cloudinary listing image upload and association support with ownership and metadata checks.
+## Pending work
 
-The committed repository includes authentication and listing schema migrations. This document does not assert that migrations are currently applied to a live database.
-
-## Uncommitted work visible at preparation time
-
-The working tree was not clean when this summary was prepared. It contained uncommitted changes in:
-
-- `api/src/listings/cloudinary.service.ts`, `api/src/listings/listings.controller.ts` and `api/src/listings/listings.service.ts` for authenticated multipart image upload with an API-side 8 MiB limit, type/signature validation and server-side Cloudinary forwarding.
-- Listing, Cloudinary and E2E tests for the upload path and its failure cases.
-- `client/src/listings/listing-images-api.ts` and its tests for the multipart client upload flow.
-- `api/README.md` for API setup and upload notes.
-
-These changes are not included in the committed milestone list and should remain identified as pending until reviewed and committed. The root capstone documentation files are also being prepared as uncommitted work. No claim is made here that the uncommitted implementation has passed validation during this documentation task.
-
-## Individual role
-
-The available branch history attributes the repository work above to one Git author. The project was developed individually according to the supplied project context; no additional contributors are listed because none are evidenced by the inspected history.
+The implementation worktree was clean before documentation editing; the current root documentation changes are uncommitted, and no uncommitted application-code changes were identified at that point. The current client does not yet expose listing editing or transaction confirmation/management, and the repository contains no implemented Workspace or Admin experience or verified production deployment. These remain pending; this document does not attribute them to a contributor or claim completion.
