@@ -241,6 +241,29 @@ describe('ListingsService', () => {
     expect(result.meta).toEqual({ page: 2, limit: 10, total: 3, totalPages: 1 });
   });
 
+  it('returns all of an owner’s listings ordered by most recently updated', async () => {
+    const ownedListings = [
+      { ...listing, id: 'withdrawn', status: ListingStatus.WITHDRAWN, updatedAt: new Date('2026-01-04') },
+      { ...listing, id: 'completed', status: ListingStatus.COMPLETED, updatedAt: new Date('2026-01-03') },
+      { ...listing, id: 'reserved', status: ListingStatus.RESERVED, updatedAt: new Date('2026-01-02') },
+      { ...listing, id: 'available', status: ListingStatus.AVAILABLE, updatedAt: new Date('2026-01-01') },
+    ];
+    prismaMock.listing.findMany.mockResolvedValue(ownedListings);
+
+    await expect(service.mine('owner-1')).resolves.toEqual(ownedListings);
+    expect(prismaMock.listing.findMany).toHaveBeenCalledWith({
+      where: { ownerId: 'owner-1' },
+      select: expect.objectContaining({ owner: expect.any(Object), images: expect.any(Object) }),
+      orderBy: { updatedAt: 'desc' },
+    });
+    expect(ownedListings.map(({ status }) => status)).toEqual([
+      ListingStatus.WITHDRAWN,
+      ListingStatus.COMPLETED,
+      ListingStatus.RESERVED,
+      ListingStatus.AVAILABLE,
+    ]);
+  });
+
   it('rejects non-owners and listings outside the available state on updates', async () => {
     prismaMock.listing.findUnique.mockResolvedValue({
       ...listing,
