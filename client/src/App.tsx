@@ -7,14 +7,16 @@ import { MarketplacePage } from './listings/marketplace-page'
 import { CreateListingPage } from './listings/create-listing-page'
 import { ListingDetailPage } from './listings/listing-detail-page'
 import { RequestsPage } from './requests/requests-page'
+import { ExchangesPage } from './exchanges/exchanges-page'
 import './App.css'
 import './visual-refinements.css'
 
-type View = 'home' | 'marketplace' | 'create-listing' | 'listing' | 'requests' | 'register' | 'login' | 'verify' | 'account'
+type View = 'home' | 'marketplace' | 'create-listing' | 'listing' | 'requests' | 'exchanges' | 'register' | 'login' | 'verify' | 'account'
 
 function currentView(path = window.location.pathname): View {
   if (path === '/listings/new') return 'create-listing'
   if (path === '/requests') return 'requests'
+  if (path === '/exchanges') return 'exchanges'
   if (/^\/listings\/[^/]+\/?$/.test(path)) return 'listing'
   if (path === '/marketplace') return 'marketplace'
   if (path === '/register') return 'register'
@@ -56,7 +58,7 @@ function AppContent() {
   }, [])
 
   useEffect(() => {
-    if (!isLoading && (view === 'account' || view === 'create-listing' || view === 'requests') && !user) {
+    if (!isLoading && (view === 'account' || view === 'create-listing' || view === 'requests' || view === 'exchanges') && !user) {
       navigate('/login')
     } else if (!isLoading && user && (view === 'login' || view === 'register' || view === 'home')) {
       navigate('/account')
@@ -80,6 +82,7 @@ function AppContent() {
           {user ? <>
             <button className="nav-link" onClick={() => go('/listings/new')}>List an item</button>
             <button className="nav-link" onClick={() => go('/requests')}>Requests</button>
+            <button className="nav-link" onClick={() => go('/exchanges')}>My Exchanges</button>
             <button className="nav-link" onClick={() => go('/account')}>My account</button>
           </> : <>
             <button className="nav-link" onClick={() => go('/login')}>Log in</button>
@@ -93,7 +96,8 @@ function AppContent() {
       {view === 'verify' && <VerifyPage onNavigate={go} />}
       {view === 'account' && (isLoading ? <LoadingPage /> : user ? <AccountPage user={user} onLogout={() => { logout(); go('/') }} /> : <LoadingPage />)}
       {view === 'create-listing' && (isLoading ? <LoadingPage /> : user ? <CreateListingPage onNavigate={go} /> : <LoadingPage />)}
-      {view === 'requests' && (isLoading ? <LoadingPage /> : user ? <RequestsPage /> : <LoadingPage />)}
+      {view === 'requests' && (isLoading ? <LoadingPage /> : user ? <RequestsPage onNavigate={go} /> : <LoadingPage />)}
+      {view === 'exchanges' && (isLoading ? <LoadingPage /> : user ? <ExchangesPage /> : <LoadingPage />)}
       {view === 'home' && <HomePage onNavigate={go} />}
       {view === 'marketplace' && <MarketplacePage onNavigate={go} />}
       {view === 'listing' && <ListingDetailPage key={routePath} listingId={listingIdFromPath(routePath)} onNavigate={go} />}

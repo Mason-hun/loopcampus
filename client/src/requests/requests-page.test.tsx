@@ -254,7 +254,7 @@ describe('requests page', () => {
     await user.click(screen.getByRole('button', { name: 'Confirm acceptance' }))
 
     expect(await screen.findByText(/Request accepted\. The listing has been reserved/)).toBeTruthy()
-    expect(await screen.findByText(/exchange can be managed through the upcoming exchange experience/)).toBeTruthy()
+    expect(screen.getByText(/Manage the handover and completion confirmations in My Exchanges/)).toBeTruthy()
     expect(fetchMock).toHaveBeenCalledWith('/api/requests/pending-1/accept', expect.objectContaining({ method: 'PATCH' }))
   })
 

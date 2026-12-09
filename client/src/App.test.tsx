@@ -152,4 +152,30 @@ describe('LoopCampus authentication forms', () => {
       headers: { Authorization: 'Bearer stored-bearer-token' },
     }))
   })
+
+  it('shows My Exchanges in signed-in navigation and opens the protected exchange page', async () => {
+    localStorage.setItem('loopcampus.accessToken', 'stored-bearer-token')
+    window.history.replaceState({}, '', '/account')
+    const fetchMock = vi.mocked(fetch)
+    fetchMock.mockImplementation(async (input) => String(input) === '/api/auth/me'
+      ? jsonResponse(safeUser())
+      : jsonResponse([]))
+    const user = userEvent.setup()
+    render(<App />)
+
+    expect(await screen.findByRole('heading', { name: 'Welcome, Amina.' })).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'My Exchanges' }))
+    expect(await screen.findByRole('heading', { name: 'No exchanges yet.' })).toBeTruthy()
+    expect(window.location.pathname).toBe('/exchanges')
+    expect(fetchMock).toHaveBeenCalledWith('/api/transactions/mine', expect.objectContaining({
+      headers: { Authorization: 'Bearer stored-bearer-token' },
+    }))
+  })
+
+  it('redirects unauthenticated visitors away from My Exchanges', async () => {
+    window.history.replaceState({}, '', '/exchanges')
+    render(<App />)
+    expect(await screen.findByRole('heading', { name: 'Good to see you.' })).toBeTruthy()
+    await waitFor(() => expect(window.location.pathname).toBe('/login'))
+  })
 })
