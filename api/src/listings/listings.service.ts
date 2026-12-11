@@ -144,6 +144,14 @@ export class ListingsService {
     };
   }
 
+  mine(ownerId: string) {
+    return this.prisma.listing.findMany({
+      where: { ownerId },
+      select: publicListingSelect,
+      orderBy: { updatedAt: 'desc' },
+    });
+  }
+
   async findAvailableById(id: string) {
     const listing = await this.prisma.listing.findFirst({
       where: { id, status: ListingStatus.AVAILABLE },

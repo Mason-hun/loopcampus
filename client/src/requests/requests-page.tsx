@@ -30,7 +30,7 @@ const requestStatusLabels: Record<ManagedListingRequest['status'], string> = {
   CANCELLED: 'Cancelled',
 }
 
-export function RequestsPage() {
+export function RequestsPage({ onNavigate }: { onNavigate?: (path: string) => void } = {}) {
   const { user } = useAuth()
   const [activeTab, setActiveTab] = useState<RequestTab>('mine')
   const [requests, setRequests] = useState<ManagedListingRequest[]>([])
@@ -212,6 +212,7 @@ export function RequestsPage() {
                   onAsk={askForConfirmation}
                   onConfirm={performAction}
                   onDismissConfirmation={() => setConfirmation(null)}
+                  onNavigate={onNavigate}
                 />
               ))}
             </div>
@@ -242,6 +243,7 @@ export function RequestsPage() {
                       onAsk={askForConfirmation}
                       onConfirm={performAction}
                       onDismissConfirmation={() => setConfirmation(null)}
+                      onNavigate={onNavigate}
                     />
                   ))}
                 </div>
@@ -267,6 +269,7 @@ function RequestCard({
   onAsk,
   onConfirm,
   onDismissConfirmation,
+  onNavigate,
 }: {
   request: ManagedListingRequest
   tab: RequestTab
@@ -278,6 +281,7 @@ function RequestCard({
   onAsk: (requestId: string, action: ListingRequestAction) => void
   onConfirm: (requestId: string, action: ListingRequestAction) => void
   onDismissConfirmation: () => void
+  onNavigate?: (path: string) => void
 }) {
   const pendingAction = confirmation?.requestId === request.id ? confirmation.action : null
   const currentAction = working?.requestId === request.id ? working.action : null
@@ -316,7 +320,8 @@ function RequestCard({
 
         {request.status === 'ACCEPTED' && (
           <p className="request-reserved-note" role="status">
-            This listing has been reserved. The exchange can be managed through the upcoming exchange experience.
+            This listing has been reserved. Manage the handover and completion confirmations in My Exchanges.
+            {onNavigate && <> <button className="inline-link" type="button" onClick={() => onNavigate('/exchanges')}>Open My Exchanges</button></>}
           </p>
         )}
         {request.status === 'REJECTED' && <p className="request-outcome-note">This request was not accepted.</p>}

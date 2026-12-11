@@ -60,6 +60,12 @@ export class ListingsController {
     return this.listingsService.browse(query);
   }
 
+  @Get('mine')
+  @UseGuards(JwtAuthGuard)
+  mine(@Req() request: AuthenticatedRequest) {
+    return this.listingsService.mine(request.user.id);
+  }
+
   @Get(':id')
   findOne(@Param('id') id: string) {
     return this.listingsService.findAvailableById(id);

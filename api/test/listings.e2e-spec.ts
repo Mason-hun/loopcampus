@@ -131,6 +131,31 @@ describe('Listings HTTP flows (e2e)', () => {
       .expect(400);
   });
 
+  it('returns only the authenticated owner’s listings across every status', async () => {
+    await request(app.getHttpServer()).get('/listings/mine').expect(401);
+
+    const ownedListings = ['AVAILABLE', 'RESERVED', 'COMPLETED', 'WITHDRAWN'].map((status, index) => ({
+      ...publicListing,
+      id: `listing-${index}`,
+      status,
+      updatedAt: new Date(`2026-01-0${4 - index}T00:00:00.000Z`),
+    }));
+    listingMock.findMany.mockResolvedValue(ownedListings);
+
+    const response = await request(app.getHttpServer())
+      .get('/listings/mine?ownerId=another-user')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+
+    expect(response.body.map((item: { status: string }) => item.status)).toEqual([
+      'AVAILABLE', 'RESERVED', 'COMPLETED', 'WITHDRAWN',
+    ]);
+    expect(listingMock.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { ownerId: owner.id },
+      orderBy: { updatedAt: 'desc' },
+    }));
+  });
+
   it('requires authentication and associates a created listing with the JWT owner', async () => {
     const input = {
       title: 'Physics textbook',

@@ -5,7 +5,7 @@ import { PrismaService } from '../prisma/prisma.service';
 const transactionSelect = {
   id: true, requestId: true, status: true, handoverAt: true, completedAt: true,
   requesterConfirmedAt: true, ownerConfirmedAt: true, createdAt: true, updatedAt: true,
-  request: { select: { id: true, status: true, requester: { select: { id: true, fullName: true, institution: true } }, listing: { select: { id: true, ownerId: true, title: true, status: true, owner: { select: { id: true, fullName: true, institution: true } } } } } },
+  request: { select: { id: true, status: true, requester: { select: { id: true, fullName: true, institution: true } }, listing: { select: { id: true, ownerId: true, title: true, exchangeMethod: true, price: true, status: true, owner: { select: { id: true, fullName: true, institution: true } } } } } },
 };
 
 @Injectable()
