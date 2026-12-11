@@ -178,4 +178,30 @@ describe('LoopCampus authentication forms', () => {
     expect(await screen.findByRole('heading', { name: 'Good to see you.' })).toBeTruthy()
     await waitFor(() => expect(window.location.pathname).toBe('/login'))
   })
+
+  it('shows Workspace in signed-in navigation and opens the protected Workspace route', async () => {
+    localStorage.setItem('loopcampus.accessToken', 'stored-bearer-token')
+    window.history.replaceState({}, '', '/account')
+    const fetchMock = vi.mocked(fetch)
+    fetchMock.mockImplementation(async (input) => String(input) === '/api/auth/me'
+      ? jsonResponse(safeUser())
+      : jsonResponse([]))
+    const user = userEvent.setup()
+    render(<App />)
+
+    expect(await screen.findByRole('heading', { name: 'Welcome, Amina.' })).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Workspace' }))
+    expect(await screen.findByRole('heading', { name: 'Your shelf is still open.' })).toBeTruthy()
+    expect(window.location.pathname).toBe('/workspace')
+    expect(fetchMock).toHaveBeenCalledWith('/api/listings/mine', expect.objectContaining({
+      headers: { Authorization: 'Bearer stored-bearer-token' },
+    }))
+  })
+
+  it('redirects unauthenticated visitors away from Workspace', async () => {
+    window.history.replaceState({}, '', '/workspace')
+    render(<App />)
+    expect(await screen.findByRole('heading', { name: 'Good to see you.' })).toBeTruthy()
+    await waitFor(() => expect(window.location.pathname).toBe('/login'))
+  })
 })

@@ -2,9 +2,9 @@ import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ListingImagePicker } from './listing-image-picker'
 import type { ListingImageMetadata } from './listing-images-api'
+import { validateListingFields } from './listing-validation'
 import {
   createListing,
-  EXCHANGE_METHODS,
   ITEM_CONDITIONS,
   LISTING_CATEGORIES,
 } from './listings-api'
@@ -73,7 +73,7 @@ export function CreateListingPage({ onNavigate }: { onNavigate: (path: string) =
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (submittingRef.current || uploading) return
-    const validationError = validateDraft(draft)
+    const validationError = validateListingFields(draft)
     if (validationError) {
       setError(validationError)
       return
@@ -202,23 +202,6 @@ export function CreateListingPage({ onNavigate }: { onNavigate: (path: string) =
       </div>
     </main>
   )
-}
-
-function validateDraft(draft: Draft): string {
-  const title = draft.title.trim()
-  const description = draft.description.trim()
-  if (title.length < 3 || title.length > 120) return 'Enter a title between 3 and 120 characters.'
-  if (!description || description.length > 3000) return 'Enter a description of up to 3000 characters.'
-  if (!LISTING_CATEGORIES.includes(draft.category as ListingCategory)) return 'Choose a listing category.'
-  if (!ITEM_CONDITIONS.includes(draft.condition as ItemCondition)) return 'Choose the item condition.'
-  if (!EXCHANGE_METHODS.includes(draft.exchangeMethod as ExchangeMethod)) return 'Choose how you want to pass the item on.'
-  if (draft.exchangeMethod === 'SALE' && (!/^\d{1,8}(?:\.\d{1,2})?$/.test(draft.price.trim()) || Number(draft.price) <= 0)) {
-    return 'Enter a positive price with up to two decimal places.'
-  }
-  if (draft.exchangeMethod === 'EXCHANGE' && (!draft.desiredExchange.trim() || draft.desiredExchange.trim().length > 500)) {
-    return 'Describe what you would like in return (up to 500 characters).'
-  }
-  return ''
 }
 
 function toCreatePayload(draft: Draft, images: ListingImageMetadata[]): CreateListingInput {

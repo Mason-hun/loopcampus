@@ -70,6 +70,11 @@ export interface CreateListingInput {
   images?: ListingImageMetadata[]
 }
 
+export type UpdateListingInput = Partial<Pick<
+  CreateListingInput,
+  'title' | 'description' | 'category' | 'condition' | 'exchangeMethod' | 'price' | 'desiredExchange' | 'images'
+>>
+
 export interface CreatedListing {
   id: string
 }
@@ -176,6 +181,63 @@ export async function fetchMyRequests(signal?: AbortSignal): Promise<ManagedList
 
 export async function fetchReceivedRequests(signal?: AbortSignal): Promise<ManagedListingRequest[]> {
   return fetchManagedRequests('received', signal)
+}
+
+export async function fetchMyListings(signal?: AbortSignal): Promise<ListingDetail[]> {
+  const accessToken = getStoredAccessToken()
+  if (!accessToken) throw new Error('Log in to view your listings.')
+
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE_URL}/listings/mine`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      signal,
+    })
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') throw error
+    throw new Error('Unable to reach LoopCampus. Check your connection and try again.', { cause: error })
+  }
+
+  const result = await readRequestResponse(response, 'Your listings could not be loaded. Please try again.')
+  if (!Array.isArray(result) || !result.every(isListingDetail)) {
+    throw new Error('LoopCampus returned an invalid listings response.')
+  }
+  return result
+}
+
+export async function updateListing(id: string, input: UpdateListingInput): Promise<ListingDetail> {
+  return patchOwnedListing(id, '', input)
+}
+
+export async function withdrawListing(id: string): Promise<ListingDetail> {
+  return patchOwnedListing(id, '/withdraw')
+}
+
+async function patchOwnedListing(
+  id: string,
+  suffix: '' | '/withdraw',
+  input?: UpdateListingInput,
+): Promise<ListingDetail> {
+  const accessToken = getStoredAccessToken()
+  if (!accessToken) throw new Error('Log in to manage your listings.')
+
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE_URL}/listings/${encodeURIComponent(id)}${suffix}`, {
+      method: 'PATCH',
+      headers: {
+        ...(input ? { 'Content-Type': 'application/json' } : {}),
+        Authorization: `Bearer ${accessToken}`,
+      },
+      ...(input ? { body: JSON.stringify(input) } : {}),
+    })
+  } catch (error) {
+    throw new Error('Unable to reach LoopCampus. Check your connection and try again.', { cause: error })
+  }
+
+  const result = await readRequestResponse(response, 'The listing could not be updated. Please try again.')
+  if (!isListingDetail(result)) throw new Error('LoopCampus returned an invalid listing response.')
+  return result
 }
 
 async function fetchManagedRequests(
