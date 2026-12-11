@@ -199,6 +199,11 @@ function ExchangeCard({
 }) {
   const { request, status, requesterConfirmedAt, ownerConfirmedAt } = exchange
   const { listing, requester } = request
+  const listingMethod = listing.exchangeMethod === 'SALE'
+    ? `FOR SALE · ${formatPrice(listing.price)}`
+    : listing.exchangeMethod === 'DONATION'
+      ? 'FREE TO A NEW HOME'
+      : 'OPEN TO EXCHANGE'
   const isRequester = userId === requester.id
   const currentParticipant = isRequester ? requester : listing.owner
   const otherParticipant = isRequester ? listing.owner : requester
@@ -213,9 +218,8 @@ function ExchangeCard({
       <div className="exchange-card__listing">
         <div className="exchange-card__monogram" aria-hidden="true">{getInitials(listing.title)}</div>
         <div className="exchange-card__listing-copy">
-          <span className="exchange-card__eyebrow">Campus listing · Method unavailable</span>
+          <span className="exchange-card__eyebrow">Campus listing · {listingMethod}</span>
           <h2>{listing.title}</h2>
-          <p>Listing method isn’t included in the exchange details.</p>
         </div>
       </div>
 
@@ -329,4 +333,12 @@ function formatDate(value: string): string {
   return Number.isNaN(date.getTime())
     ? 'date unavailable'
     : new Intl.DateTimeFormat('en-KE', { dateStyle: 'medium' }).format(date)
+}
+
+function formatPrice(value: string | number | null): string {
+  if (value === null) return 'PRICE UNAVAILABLE'
+  const price = Number(value)
+  return Number.isFinite(price)
+    ? `KES ${new Intl.NumberFormat('en-KE', { maximumFractionDigits: 2 }).format(price)}`
+    : 'PRICE UNAVAILABLE'
 }

@@ -40,11 +40,29 @@ function exchangeRecord(
         id: 'listing-1',
         ownerId: 'owner-1',
         title: 'Field biology textbook',
+        exchangeMethod: 'DONATION',
+        price: null,
         status: status === 'COMPLETED' ? 'COMPLETED' : status === 'CANCELLED' ? 'AVAILABLE' : 'RESERVED',
         owner: { id: 'owner-1', fullName: 'Amina Otieno', institution: 'Kisii University' },
       },
     },
     ...overrides,
+  }
+}
+
+function saleExchangeRecord(): ExchangeTransaction {
+  const exchange = exchangeRecord()
+  return {
+    ...exchange,
+    request: {
+      ...exchange.request,
+      listing: {
+        ...exchange.request.listing,
+        title: 'USB Flash Drive — 32GB',
+        exchangeMethod: 'SALE',
+        price: '800.00',
+      },
+    },
   }
 }
 
@@ -112,10 +130,19 @@ describe('My Exchanges page', () => {
     expect(screen.getByText('Awaiting your confirmation')).toBeTruthy()
     expect(screen.getByText('Confirmed 5 Jan 2026')).toBeTruthy()
     expect(screen.getByText(/The other participant has confirmed/)).toBeTruthy()
-    expect(screen.getByText(/Method unavailable/)).toBeTruthy()
+    expect(screen.getByText('Campus listing · FREE TO A NEW HOME')).toBeTruthy()
     expect(fetchMock).toHaveBeenCalledWith('/api/transactions/mine', expect.objectContaining({
       headers: { Authorization: 'Bearer test-token' },
     }))
+  })
+
+  it('shows the method and KES price for a SALE listing', async () => {
+    mockExchangeFetch({ exchanges: [saleExchangeRecord()] })
+    renderPage()
+
+    expect(await screen.findByRole('heading', { name: 'USB Flash Drive — 32GB' })).toBeTruthy()
+    expect(screen.getByText('Campus listing · FOR SALE · KES 800')).toBeTruthy()
+    expect(screen.queryByText(/method isn’t included/i)).toBeNull()
   })
 
   it('confirms completion and refreshes the exchange confirmations', async () => {

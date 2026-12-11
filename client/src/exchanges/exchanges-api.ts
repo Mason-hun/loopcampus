@@ -1,4 +1,6 @@
 import { getStoredAccessToken } from '../auth/auth-api'
+import { EXCHANGE_METHODS } from '../listings/listings-api'
+import type { ExchangeMethod } from '../listings/listings-api'
 
 export type ExchangeStatus = 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED'
 
@@ -20,6 +22,8 @@ export interface ExchangeTransaction {
       id: string
       ownerId: string
       title: string
+      exchangeMethod: ExchangeMethod
+      price: string | number | null
       status: 'AVAILABLE' | 'RESERVED' | 'COMPLETED' | 'WITHDRAWN'
       owner: { id: string; fullName: string; institution: string }
     }
@@ -97,6 +101,8 @@ function isExchangeTransaction(value: unknown): value is ExchangeTransaction {
       request.listing && typeof request.listing.id === 'string' &&
       typeof request.listing.ownerId === 'string' &&
       typeof request.listing.title === 'string' &&
+      EXCHANGE_METHODS.includes(request.listing.exchangeMethod) &&
+      (request.listing.price === null || typeof request.listing.price === 'string' || typeof request.listing.price === 'number') &&
       ['AVAILABLE', 'RESERVED', 'COMPLETED', 'WITHDRAWN'].includes(String(request.listing.status)) &&
       isParticipant(request.listing.owner))
 }

@@ -5,7 +5,7 @@ import { TransactionsService } from './transactions.service';
 
 describe('TransactionsService', () => {
   const prisma: Record<string, any> = {
-    transaction: { findUnique: jest.fn(), update: jest.fn(), findUniqueOrThrow: jest.fn() },
+    transaction: { findMany: jest.fn(), findUnique: jest.fn(), update: jest.fn(), findUniqueOrThrow: jest.fn() },
     listing: { update: jest.fn() },
     request: { update: jest.fn() },
     $queryRaw: jest.fn(), $transaction: jest.fn(),
@@ -19,6 +19,24 @@ describe('TransactionsService', () => {
   const participantRecord = (requesterConfirmedAt: Date | null, ownerConfirmedAt: Date | null) => ({
     status: TransactionStatus.IN_PROGRESS, requesterConfirmedAt, ownerConfirmedAt,
     request: { requesterId: 'student', listingId: 'listing', listing: { ownerId: 'owner' } },
+  });
+
+  it('includes SALE method and price in the current user transaction selection', async () => {
+    prisma.transaction.findMany.mockResolvedValue([]);
+
+    await service.mine('student');
+
+    expect(prisma.transaction.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      select: expect.objectContaining({
+        request: expect.objectContaining({
+          select: expect.objectContaining({
+            listing: expect.objectContaining({
+              select: expect.objectContaining({ exchangeMethod: true, price: true }),
+            }),
+          }),
+        }),
+      }),
+    }));
   });
 
   it('keeps the transaction in progress after the first confirmation', async () => {
