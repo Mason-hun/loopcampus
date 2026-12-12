@@ -12,9 +12,11 @@ import { Throttle } from '@nestjs/throttler';
 import type { Request } from 'express';
 import { AuthService } from './auth.service.js';
 import {
+  ForgotPasswordDto,
   LoginDto,
   RegisterDto,
   ResendVerificationDto,
+  ResetPasswordDto,
   VerifyEmailDto,
 } from './auth.dto.js';
 import { JwtAuthGuard } from './jwt-auth.guard.js';
@@ -44,6 +46,20 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   resendVerification(@Body() body: ResendVerificationDto) {
     return this.authService.resendVerification(body.email);
+  }
+
+  @Post('forgot-password')
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @HttpCode(HttpStatus.OK)
+  forgotPassword(@Body() body: ForgotPasswordDto) {
+    return this.authService.requestPasswordReset(body.email);
+  }
+
+  @Post('reset-password')
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @HttpCode(HttpStatus.OK)
+  resetPassword(@Body() body: ResetPasswordDto) {
+    return this.authService.resetPassword(body.token, body.password);
   }
 
   @Post('login')

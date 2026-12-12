@@ -21,6 +21,7 @@ describe('Listings HTTP flows (e2e)', () => {
     createdAt: new Date('2026-01-01T00:00:00.000Z'),
     updatedAt: new Date('2026-01-01T00:00:00.000Z'),
   };
+  const authenticatedOwner = { ...owner, sessionVersion: 0 };
   const publicListing = {
     id: 'listing-1',
     ownerId: owner.id,
@@ -89,12 +90,13 @@ describe('Listings HTTP flows (e2e)', () => {
     await app.init();
     token = await new JwtService({ secret: process.env.JWT_SECRET }).signAsync({
       sub: owner.id,
+      sessionVersion: authenticatedOwner.sessionVersion,
     });
   });
 
   beforeEach(() => {
     jest.clearAllMocks();
-    prismaMock.user.findUnique.mockResolvedValue(owner);
+    prismaMock.user.findUnique.mockResolvedValue(authenticatedOwner);
   });
 
   afterAll(async () => {

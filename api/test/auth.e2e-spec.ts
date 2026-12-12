@@ -16,6 +16,7 @@ interface StoredUser {
   emailVerified: boolean;
   emailVerificationTokenHash: string | null;
   emailVerificationExpiresAt: Date | null;
+  sessionVersion: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -29,6 +30,7 @@ describe('Authentication HTTP flows (e2e)', () => {
     sendVerificationEmail: jest.fn(async (user: { email: string }, token: string) => {
       verificationTokens.set(user.email, token);
     }),
+    sendPasswordResetEmail: jest.fn(),
   };
 
   beforeAll(async () => {
@@ -38,7 +40,7 @@ describe('Authentication HTTP flows (e2e)', () => {
     users = [];
     const prismaMock = {
       user: {
-        create: jest.fn(async ({ data }: { data: Omit<StoredUser, 'id' | 'createdAt' | 'updatedAt'> }) => {
+        create: jest.fn(async ({ data }: { data: Omit<StoredUser, 'id' | 'createdAt' | 'updatedAt' | 'sessionVersion'> }) => {
           if (users.some((user) => user.email === data.email)) {
             throw { code: 'P2002' };
           }
@@ -46,6 +48,7 @@ describe('Authentication HTTP flows (e2e)', () => {
           const user: StoredUser = {
             ...data,
             id: `user_${users.length + 1}`,
+            sessionVersion: 0,
             createdAt: now,
             updatedAt: now,
           };
@@ -60,6 +63,7 @@ describe('Authentication HTTP flows (e2e)', () => {
           );
           return user ? { ...user } : null;
         }),
+        findFirst: jest.fn(async () => null),
         update: jest.fn(async ({ where, data }: { where: { id: string }; data: Partial<StoredUser> }) => {
           const user = users.find((candidate) => candidate.id === where.id);
           if (!user) throw new Error('Missing test user');
@@ -152,6 +156,30 @@ describe('Authentication HTTP flows (e2e)', () => {
         email: 'other@kisiiuniversity.ac.ke',
         password: 'short',
       })
+      .expect(400);
+  });
+
+  it('returns a generic response for an unknown password-reset email', async () => {
+    const response = await request(app.getHttpServer())
+      .post('/auth/forgot-password')
+      .send({ email: 'unknown@kisiiuniversity.ac.ke' })
+      .expect(200);
+
+    expect(response.body.message).toBe(
+      'If an eligible account exists for that email, a password reset link has been sent.',
+    );
+    expect(emailMock.sendPasswordResetEmail).not.toHaveBeenCalled();
+  }, 10_000);
+
+  it('rejects malformed or unavailable password-reset tokens', async () => {
+    await request(app.getHttpServer())
+      .post('/auth/reset-password')
+      .send({ token: 'bad-token', password: 'NewSecurePassword123!' })
+      .expect(400);
+
+    await request(app.getHttpServer())
+      .post('/auth/reset-password')
+      .send({ token: 'z'.repeat(43), password: 'NewSecurePassword123!' })
       .expect(400);
   });
 

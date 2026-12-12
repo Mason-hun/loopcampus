@@ -12,7 +12,7 @@ import { WorkspacePage } from './workspace/workspace-page'
 import './App.css'
 import './visual-refinements.css'
 
-type View = 'home' | 'marketplace' | 'create-listing' | 'listing' | 'requests' | 'exchanges' | 'workspace' | 'register' | 'login' | 'verify' | 'account'
+type View = 'home' | 'marketplace' | 'create-listing' | 'listing' | 'requests' | 'exchanges' | 'workspace' | 'register' | 'login' | 'forgot-password' | 'reset-password' | 'verify' | 'account'
 
 function currentView(path = window.location.pathname): View {
   if (path === '/listings/new') return 'create-listing'
@@ -23,6 +23,8 @@ function currentView(path = window.location.pathname): View {
   if (path === '/marketplace') return 'marketplace'
   if (path === '/register') return 'register'
   if (path === '/login') return 'login'
+  if (path === '/forgot-password') return 'forgot-password'
+  if (path === '/reset-password') return 'reset-password'
   if (path === '/verify-email') return 'verify'
   if (path === '/account') return 'account'
   return 'home'
@@ -96,6 +98,8 @@ function AppContent() {
 
       {view === 'register' && <RegisterPage onNavigate={go} />}
       {view === 'login' && <LoginPage onNavigate={go} />}
+      {view === 'forgot-password' && <ForgotPasswordPage onNavigate={go} />}
+      {view === 'reset-password' && <ResetPasswordPage onNavigate={go} />}
       {view === 'verify' && <VerifyPage onNavigate={go} />}
       {view === 'account' && (isLoading ? <LoadingPage /> : user ? <AccountPage user={user} onLogout={() => { logout(); go('/') }} /> : <LoadingPage />)}
       {view === 'create-listing' && (isLoading ? <LoadingPage /> : user ? <CreateListingPage onNavigate={go} /> : <LoadingPage />)}
@@ -198,7 +202,102 @@ function LoginPage({ onNavigate }: { onNavigate: (path: string) => void }) {
       {showResend && <p className="resend-hint">If your account is still unverified, you can <button type="button" className="inline-link" onClick={() => { sessionStorage.setItem('loopcampus.pendingEmail', normalizeEmail(email)); onNavigate('/verify-email') }}>request a new verification email</button>.</p>}
       <button className="primary-button form-submit" disabled={busy}>{busy ? <><span className="spinner"/> Logging in…</> : <>Log in <span>↗</span></>}</button>
     </form>
+    <p className="switch-prompt"><button className="inline-link" onClick={() => onNavigate('/forgot-password')}>Forgot your password?</button></p>
     <p className="switch-prompt">New to LoopCampus? <button className="inline-link" onClick={() => onNavigate('/register')}>Create an account</button></p>
+  </AuthLayout>
+}
+
+function ForgotPasswordPage({ onNavigate }: { onNavigate: (path: string) => void }) {
+  const [email, setEmail] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [message, setMessage] = useState('')
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setError('')
+    setMessage('')
+    const emailError = validateUniversityEmail(email)
+    if (emailError) {
+      setError(emailError)
+      return
+    }
+
+    setBusy(true)
+    try {
+      const result = await authApi.forgotPassword(normalizeEmail(email))
+      setMessage(result.message)
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'The request could not be completed.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return <AuthLayout kicker="Account recovery" title="Reset your password." copy="Enter your university email. If an eligible account exists, we’ll send a reset link." onNavigate={onNavigate}>
+    {message ? <div className="notice success" role="status"><span className="notice-icon">✓</span><div><strong>Check your inbox</strong><p>{message}</p></div></div> : <form onSubmit={submit} noValidate>
+      <Field label="University email" value={email} onChange={setEmail} placeholder="you@kisiiuniversity.ac.ke" type="email" autoComplete="email" />
+      {error && <ErrorMessage>{error}</ErrorMessage>}
+      <button className="primary-button form-submit" disabled={busy}>{busy ? <><span className="spinner"/> Sending…</> : <>Send reset link <span>↗</span></>}</button>
+    </form>}
+    <p className="switch-prompt">Remembered your password? <button className="inline-link" onClick={() => onNavigate('/login')}>Log in</button></p>
+  </AuthLayout>
+}
+
+function ResetPasswordPage({ onNavigate }: { onNavigate: (path: string) => void }) {
+  const tokenFromUrl = new URLSearchParams(window.location.hash.slice(1)).get('token') || ''
+  const [token, setToken] = useState(tokenFromUrl)
+  const [password, setPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [message, setMessage] = useState('')
+
+  useEffect(() => {
+    if (tokenFromUrl) window.history.replaceState({}, '', '/reset-password')
+  }, [tokenFromUrl])
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setError('')
+    setMessage('')
+    if (!/^[A-Za-z0-9_-]{43}$/.test(token.trim())) {
+      setError('Open the reset link from your email or enter its reset code.')
+      return
+    }
+    const passwordError = validatePassword(password)
+    if (passwordError) {
+      setError(passwordError)
+      return
+    }
+    if (password !== confirmPassword) {
+      setError('The passwords do not match.')
+      return
+    }
+
+    setBusy(true)
+    try {
+      const result = await authApi.resetPassword({ token: token.trim(), password })
+      setMessage(result.message)
+      setToken('')
+      setPassword('')
+      setConfirmPassword('')
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'The password could not be reset.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return <AuthLayout kicker="Account recovery" title="Choose a new password." copy="Use the one-time reset link sent to your university email." onNavigate={onNavigate}>
+    {message ? <div className="notice success" role="status"><span className="notice-icon">✓</span><div><strong>Password updated</strong><p>{message}</p><button className="inline-link" onClick={() => onNavigate('/login')}>Continue to log in</button></div></div> : <form onSubmit={submit} noValidate>
+      <Field label="Reset code" value={token} onChange={setToken} placeholder="Code from your reset link" autoComplete="one-time-code" />
+      <Field label="New password" value={password} onChange={setPassword} placeholder="At least 12 characters" type="password" autoComplete="new-password" hint="12 characters minimum · 72 bytes maximum" />
+      <Field label="Confirm new password" value={confirmPassword} onChange={setConfirmPassword} placeholder="Enter your new password again" type="password" autoComplete="new-password" />
+      {error && <ErrorMessage>{error}</ErrorMessage>}
+      <button className="primary-button form-submit" disabled={busy}>{busy ? <><span className="spinner"/> Updating…</> : <>Reset password <span>↗</span></>}</button>
+    </form>}
+    {!message && <p className="switch-prompt">Need another link? <button className="inline-link" onClick={() => onNavigate('/forgot-password')}>Request a new one</button></p>}
   </AuthLayout>
 }
 

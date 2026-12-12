@@ -127,6 +127,51 @@ describe('LoopCampus authentication forms', () => {
     }))
   })
 
+  it('requests a password reset without exposing whether the account exists', async () => {
+    const fetchMock = vi.mocked(fetch)
+    fetchMock.mockResolvedValueOnce(jsonResponse({
+      message: 'If an eligible account exists for that email, a password reset link has been sent.',
+    }))
+    window.history.replaceState({}, '', '/login')
+    render(<App />)
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: /forgot your password/i }))
+    await user.type(screen.getByLabelText(/university email/i), UNIVERSITY_EMAIL)
+    await user.click(screen.getByRole('button', { name: /send reset link/i }))
+
+    expect((await screen.findByRole('status')).textContent).toContain(
+      'If an eligible account exists',
+    )
+    expect(fetchMock).toHaveBeenCalledWith('/api/auth/forgot-password', expect.objectContaining({
+      method: 'POST',
+      body: JSON.stringify({ email: 'student@kisiiuniversity.ac.ke' }),
+    }))
+  })
+
+  it('resets the password from a fragment token without persisting it', async () => {
+    const fetchMock = vi.mocked(fetch)
+    fetchMock.mockResolvedValueOnce(jsonResponse({
+      message: 'Your password has been reset. You may now log in.',
+    }))
+    window.history.replaceState({}, '', `/reset-password#token=${TOKEN}`)
+    render(<App />)
+    const user = userEvent.setup()
+    await user.type(screen.getByLabelText(/^new password$/i), 'a-secure-password')
+    await user.type(screen.getByLabelText(/confirm new password/i), 'a-secure-password')
+    await user.click(screen.getByRole('button', { name: /reset password/i }))
+
+    expect((await screen.findByRole('status')).textContent).toContain(
+      'Your password has been reset',
+    )
+    await waitFor(() => expect(window.location.hash).toBe(''))
+    expect(fetchMock).toHaveBeenCalledWith('/api/auth/reset-password', expect.objectContaining({
+      method: 'POST',
+      body: JSON.stringify({ token: TOKEN, password: 'a-secure-password' }),
+    }))
+    expect(localStorage.length).toBe(0)
+    expect(sessionStorage.length).toBe(0)
+  })
+
   it('redirects unauthenticated visitors away from the requests route', async () => {
     window.history.replaceState({}, '', '/requests')
     render(<App />)

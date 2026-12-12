@@ -18,10 +18,19 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   async validate(payload: JwtPayload): Promise<SafeUser> {
-    if (!payload.sub || typeof payload.sub !== 'string') {
+    if (
+      !payload.sub ||
+      typeof payload.sub !== 'string' ||
+      (payload.sessionVersion !== undefined &&
+        (!Number.isSafeInteger(payload.sessionVersion) ||
+          payload.sessionVersion < 0))
+    ) {
       throw new UnauthorizedException('Authentication is required.');
     }
-    return this.authService.getAuthenticatedUser(payload.sub);
+    return this.authService.getAuthenticatedUser(
+      payload.sub,
+      payload.sessionVersion ?? 0,
+    );
   }
 }
 

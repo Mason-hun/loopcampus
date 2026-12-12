@@ -10,4 +10,5 @@ export interface SafeUser {
 
 export interface JwtPayload {
   sub: string;
+  sessionVersion?: number;
 }

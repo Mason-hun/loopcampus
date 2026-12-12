@@ -1,6 +1,6 @@
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 
-interface VerificationRecipient {
+interface EmailRecipient {
   email: string;
   fullName: string;
 }
@@ -18,7 +18,7 @@ export class EmailDeliveryService {
   }
 
   async sendVerificationEmail(
-    user: VerificationRecipient,
+    user: EmailRecipient,
     token: string,
   ): Promise<void> {
     const config = this.getConfiguration();
@@ -53,6 +53,46 @@ export class EmailDeliveryService {
     if (!response.ok) {
       throw new ServiceUnavailableException(
         'Verification email could not be sent. Please try again later.',
+      );
+    }
+  }
+
+  async sendPasswordResetEmail(
+    user: EmailRecipient,
+    token: string,
+  ): Promise<void> {
+    const config = this.getConfiguration();
+    const resetUrl = new URL('/reset-password', config.frontendUrl);
+    resetUrl.hash = new URLSearchParams({ token }).toString();
+    const safeName = escapeHtml(user.fullName);
+    const link = escapeHtml(resetUrl.toString());
+
+    let response: Response;
+    try {
+      response = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${config.apiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from: config.from,
+          to: [user.email],
+          subject: 'Reset your LoopCampus password',
+          text: `Hello ${user.fullName}, reset your LoopCampus password by opening: ${resetUrl.toString()}`,
+          html: `<p>Hello ${safeName},</p><p>We received a request to reset your LoopCampus password.</p><p><a href="${link}">Reset password</a></p><p>This link expires in 30 minutes and can only be used once. If you did not request this, you can ignore this email.</p>`,
+        }),
+        signal: AbortSignal.timeout(10_000),
+      });
+    } catch {
+      throw new ServiceUnavailableException(
+        'Password reset email could not be sent. Please try again later.',
+      );
+    }
+
+    if (!response.ok) {
+      throw new ServiceUnavailableException(
+        'Password reset email could not be sent. Please try again later.',
       );
     }
   }

@@ -70,6 +70,10 @@ export const authApi = {
     request<{ message: string }>('/auth/verify-email', { token }),
   resendVerification: (email: string) =>
     request<{ message: string }>('/auth/resend-verification', { email }),
+  forgotPassword: (email: string) =>
+    request<{ message: string }>('/auth/forgot-password', { email }),
+  resetPassword: (input: { token: string; password: string }) =>
+    request<{ message: string }>('/auth/reset-password', input),
   login: (input: { email: string; password: string }) =>
     request<LoginResponse>('/auth/login', input),
   me: (token: string) => request<SafeUser>('/auth/me', undefined, token),

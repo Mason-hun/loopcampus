@@ -2,24 +2,34 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { createHash, randomBytes } from 'node:crypto';
 import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { LoginDto, RegisterDto } from './auth.dto.js';
+import {
+  LoginDto,
+  RegisterDto,
+} from './auth.dto.js';
 import { EmailDeliveryService } from './email-delivery.service.js';
 import { JwtPayload, SafeUser } from './auth.types.js';
 
 const UNIVERSITY_EMAIL_DOMAIN = 'kisiiuniversity.ac.ke';
 const PASSWORD_HASH_ROUNDS = 12;
-const VERIFICATION_TOKEN_TTL_MS = 30 * 60 * 1000;
+const TOKEN_TTL_MS = 30 * 60 * 1000;
+const PASSWORD_RESET_COOLDOWN_MS = 60 * 1000;
+const PASSWORD_RESET_RESPONSE_FLOOR_MS = 5_000;
 const GENERIC_VERIFICATION_MESSAGE =
   'If an unverified account exists for that email, a verification message has been sent.';
+const GENERIC_PASSWORD_RESET_MESSAGE =
+  'If an eligible account exists for that email, a password reset link has been sent.';
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly emailDelivery: EmailDeliveryService,
@@ -33,7 +43,7 @@ export class AuthService {
     this.emailDelivery.assertConfigured();
 
     const passwordHash = await bcrypt.hash(input.password, PASSWORD_HASH_ROUNDS);
-    const { token, tokenHash, expiresAt } = createVerificationToken();
+    const { token, tokenHash, expiresAt } = createToken(TOKEN_TTL_MS);
 
     let user: SafeUser;
     try {
@@ -95,7 +105,7 @@ export class AuthService {
 
       if (user && !user.emailVerified) {
         this.emailDelivery.assertConfigured();
-        const { token, tokenHash, expiresAt } = createVerificationToken();
+        const { token, tokenHash, expiresAt } = createToken(TOKEN_TTL_MS);
         await this.prisma.user.update({
           where: { id: user.id },
           data: {
@@ -108,6 +118,123 @@ export class AuthService {
     }
 
     return { message: GENERIC_VERIFICATION_MESSAGE };
+  }
+
+  async requestPasswordReset(emailInput: string): Promise<{ message: string }> {
+    const startedAt = Date.now();
+    try {
+      return await this.requestPasswordResetForEmail(emailInput);
+    } finally {
+      const remaining =
+        PASSWORD_RESET_RESPONSE_FLOOR_MS - (Date.now() - startedAt);
+      if (remaining > 0) {
+        await new Promise((resolve) => setTimeout(resolve, remaining));
+      }
+    }
+  }
+
+  private async requestPasswordResetForEmail(
+    emailInput: string,
+  ): Promise<{ message: string }> {
+    const email = normalizeEmail(emailInput);
+    if (!isUniversityEmail(email)) {
+      return { message: GENERIC_PASSWORD_RESET_MESSAGE };
+    }
+
+    const user = await this.prisma.user.findUnique({
+      where: { email },
+      select: {
+        id: true,
+        email: true,
+        fullName: true,
+        emailVerified: true,
+        passwordResetRequestedAt: true,
+      },
+    });
+    if (!user || !user.emailVerified) {
+      return { message: GENERIC_PASSWORD_RESET_MESSAGE };
+    }
+
+    const now = new Date();
+    const cooldownCutoff = new Date(now.getTime() - PASSWORD_RESET_COOLDOWN_MS);
+    if (
+      user.passwordResetRequestedAt &&
+      user.passwordResetRequestedAt > cooldownCutoff
+    ) {
+      return { message: GENERIC_PASSWORD_RESET_MESSAGE };
+    }
+
+    const { token, tokenHash, expiresAt } = createToken(TOKEN_TTL_MS);
+    const reservation = await this.prisma.user.updateMany({
+      where: {
+        id: user.id,
+        emailVerified: true,
+        OR: [
+          { passwordResetRequestedAt: null },
+          { passwordResetRequestedAt: { lte: cooldownCutoff } },
+        ],
+      },
+      data: {
+        passwordResetTokenHash: tokenHash,
+        passwordResetExpiresAt: expiresAt,
+        passwordResetRequestedAt: now,
+      },
+    });
+    if (reservation.count !== 1) {
+      return { message: GENERIC_PASSWORD_RESET_MESSAGE };
+    }
+
+    try {
+      await this.emailDelivery.sendPasswordResetEmail(user, token);
+    } catch (error) {
+      this.logger.error(
+        'Password reset email delivery failed.',
+        error instanceof Error ? error.stack : undefined,
+      );
+    }
+
+    return { message: GENERIC_PASSWORD_RESET_MESSAGE };
+  }
+
+  async resetPassword(
+    token: string,
+    password: string,
+  ): Promise<{ message: string }> {
+    assertBcryptPasswordLength(password);
+    const tokenHash = hashToken(token);
+    const tokenRecord = await this.prisma.user.findFirst({
+      where: {
+        passwordResetTokenHash: tokenHash,
+        passwordResetExpiresAt: { gt: new Date() },
+        emailVerified: true,
+      },
+      select: { id: true },
+    });
+    if (!tokenRecord) {
+      throw new BadRequestException('Password reset token is invalid or expired.');
+    }
+
+    const passwordHash = await bcrypt.hash(password, PASSWORD_HASH_ROUNDS);
+    const result = await this.prisma.user.updateMany({
+      where: {
+        id: tokenRecord.id,
+        passwordResetTokenHash: tokenHash,
+        passwordResetExpiresAt: { gt: new Date() },
+        emailVerified: true,
+      },
+      data: {
+        passwordHash,
+        passwordResetTokenHash: null,
+        passwordResetExpiresAt: null,
+        sessionVersion: { increment: 1 },
+      },
+    });
+
+    if (result.count !== 1) {
+      throw new BadRequestException('Password reset token is invalid or expired.');
+    }
+
+    return { message: 'Your password has been reset. You may now log in.' };
   }
 
   async login(input: LoginDto): Promise<{
@@ -123,6 +250,7 @@ export class AuthService {
       select: {
         ...safeUserSelect,
         passwordHash: true,
+        sessionVersion: true,
       },
     });
 
@@ -134,9 +262,12 @@ export class AuthService {
       throw new UnauthorizedException('Invalid email or password.');
     }
 
-    const payload: JwtPayload = { sub: user.id };
+    const payload: JwtPayload = {
+      sub: user.id,
+      sessionVersion: user.sessionVersion,
+    };
     const accessToken = await this.jwtService.signAsync(payload);
-    const { passwordHash: _passwordHash, ...safeUser } = user;
+    const safeUser = toSafeUser(user);
 
     return {
       accessToken,
@@ -146,12 +277,19 @@ export class AuthService {
     };
   }
 
-  async getAuthenticatedUser(userId: string): Promise<SafeUser> {
+  async getAuthenticatedUser(
+    userId: string,
+    sessionVersion: number,
+  ): Promise<SafeUser> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: safeUserSelect,
+      select: { ...safeUserSelect, sessionVersion: true },
     });
-    if (!user || !user.emailVerified) {
+    if (
+      !user ||
+      !user.emailVerified ||
+      user.sessionVersion !== sessionVersion
+    ) {
       throw new UnauthorizedException('Authentication is required.');
     }
     return toSafeUser(user);
@@ -190,7 +328,7 @@ function assertBcryptPasswordLength(password: string): void {
   }
 }
 
-function createVerificationToken(): {
+function createToken(ttlMs: number): {
   token: string;
   tokenHash: string;
   expiresAt: Date;
@@ -199,7 +337,7 @@ function createVerificationToken(): {
   return {
     token,
     tokenHash: hashToken(token),
-    expiresAt: new Date(Date.now() + VERIFICATION_TOKEN_TTL_MS),
+    expiresAt: new Date(Date.now() + ttlMs),
   };
 }
 
