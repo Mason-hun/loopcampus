@@ -1,3 +1,4 @@
+import { jest } from '@jest/globals';
 import { ValidationPipe } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Test, TestingModule } from '@nestjs/testing';

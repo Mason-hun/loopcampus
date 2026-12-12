@@ -1,6 +1,6 @@
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { ListingStatus, RequestStatus, TransactionStatus } from '../generated/prisma/client';
-import { PrismaService } from '../prisma/prisma.service';
+import { ListingStatus, RequestStatus, TransactionStatus } from '../generated/prisma/client.js';
+import { PrismaService } from '../prisma/prisma.service.js';
 
 const transactionSelect = {
   id: true, requestId: true, status: true, handoverAt: true, completedAt: true,

@@ -1,9 +1,9 @@
 import { Body, Controller, Get, Param, Patch, Post, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
-import type { SafeUser } from '../auth/auth.types';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
-import { CreateRequestDto } from './requests.dto';
-import { RequestsService } from './requests.service';
+import type { SafeUser } from '../auth/auth.types.js';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
+import { CreateRequestDto } from './requests.dto.js';
+import { RequestsService } from './requests.service.js';
 
 type AuthRequest = Request & { user: SafeUser };
 @Controller('requests')

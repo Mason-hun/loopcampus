@@ -6,7 +6,7 @@ import {
   PayloadTooLargeException,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { CloudinaryImageDto } from './listings.dto';
+import { CloudinaryImageDto } from './listings.dto.js';
 
 export const CLOUDINARY_IMAGE_FORMATS = ['jpg', 'png', 'webp'] as const;
 export const CLOUDINARY_UPLOAD_FOLDER = 'loopcampus/listings';

@@ -1,7 +1,7 @@
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { ListingStatus, Prisma, RequestStatus } from '../generated/prisma/client';
-import { PrismaService } from '../prisma/prisma.service';
-import { CreateRequestDto } from './requests.dto';
+import { ListingStatus, Prisma, RequestStatus } from '../generated/prisma/client.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { CreateRequestDto } from './requests.dto.js';
 
 const requestSelect = {
   id: true, listingId: true, requesterId: true, message: true, status: true, createdAt: true, updatedAt: true,

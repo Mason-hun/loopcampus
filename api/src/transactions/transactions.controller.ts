@@ -1,8 +1,8 @@
 import { Controller, Get, Param, Patch, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
-import type { SafeUser } from '../auth/auth.types';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
-import { TransactionsService } from './transactions.service';
+import type { SafeUser } from '../auth/auth.types.js';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
+import { TransactionsService } from './transactions.service.js';
 type AuthRequest = Request & { user: SafeUser };
 @Controller('transactions')
 @UseGuards(JwtAuthGuard)

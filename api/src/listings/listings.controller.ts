@@ -13,16 +13,16 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Request } from 'express';
-import type { SafeUser } from '../auth/auth.types';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
-import { MAX_LISTING_IMAGE_BYTES } from './cloudinary.service';
-import type { ImageUploadFile } from './cloudinary.service';
+import type { SafeUser } from '../auth/auth.types.js';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
+import { MAX_LISTING_IMAGE_BYTES } from './cloudinary.service.js';
+import type { ImageUploadFile } from './cloudinary.service.js';
 import {
   BrowseListingsDto,
   CreateListingDto,
   UpdateListingDto,
-} from './listings.dto';
-import { ListingsService } from './listings.service';
+} from './listings.dto.js';
+import { ListingsService } from './listings.service.js';
 
 type AuthenticatedRequest = Request & { user: SafeUser };
 

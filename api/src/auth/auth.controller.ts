@@ -10,15 +10,15 @@ import {
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import type { Request } from 'express';
-import { AuthService } from './auth.service';
+import { AuthService } from './auth.service.js';
 import {
   LoginDto,
   RegisterDto,
   ResendVerificationDto,
   VerifyEmailDto,
-} from './auth.dto';
-import { JwtAuthGuard } from './jwt-auth.guard';
-import type { SafeUser } from './auth.types';
+} from './auth.dto.js';
+import { JwtAuthGuard } from './jwt-auth.guard.js';
+import type { SafeUser } from './auth.types.js';
 
 type AuthenticatedRequest = Request & { user: SafeUser };
 

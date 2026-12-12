@@ -20,7 +20,7 @@ import {
   ExchangeMethod,
   ItemCondition,
   ListingCategory,
-} from '../generated/prisma/client';
+} from '../generated/prisma/client.js';
 
 const trimString = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;

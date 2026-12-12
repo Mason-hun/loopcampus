@@ -11,14 +11,14 @@ import {
   ExchangeMethod,
   ListingStatus,
   Prisma,
-} from '../generated/prisma/client';
-import { PrismaService } from '../prisma/prisma.service';
-import { CloudinaryService, ImageUploadFile } from './cloudinary.service';
+} from '../generated/prisma/client.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { CloudinaryService, ImageUploadFile } from './cloudinary.service.js';
 import {
   BrowseListingsDto,
   CreateListingDto,
   UpdateListingDto,
-} from './listings.dto';
+} from './listings.dto.js';
 
 const publicListingSelect = {
   id: true,

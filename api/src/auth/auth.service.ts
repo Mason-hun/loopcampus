@@ -7,10 +7,10 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import { createHash, randomBytes } from 'node:crypto';
 import * as bcrypt from 'bcryptjs';
-import { PrismaService } from '../prisma/prisma.service';
-import { LoginDto, RegisterDto } from './auth.dto';
-import { EmailDeliveryService } from './email-delivery.service';
-import { JwtPayload, SafeUser } from './auth.types';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { LoginDto, RegisterDto } from './auth.dto.js';
+import { EmailDeliveryService } from './email-delivery.service.js';
+import { JwtPayload, SafeUser } from './auth.types.js';
 
 const UNIVERSITY_EMAIL_DOMAIN = 'kisiiuniversity.ac.ke';
 const PASSWORD_HASH_ROUNDS = 12;
