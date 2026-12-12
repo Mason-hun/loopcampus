@@ -51,7 +51,7 @@ These are historical verification results and should be rerun when validating a 
 
 Manual production checks previously confirmed that the frontend and backend deployed successfully, the API returned listing data from Neon, marketplace images loaded, direct password-reset navigation worked, and the configured password-recovery email/reset flow completed successfully.
 
-A separate live Cloudinary upload and a full two-account exchange lifecycle should be verified before describing those specific production workflows as independently tested.
+A thorough two-account exchange lifecycle was manually tested in the local development environment: request submission, owner acceptance, confirmation by both participants, and transaction completion. The resulting state remained visible in the frontend afterward, consistent with persistence in the shared Neon database. This supports a claim of local end-to-end verification, but not a claim that the complete exchange lifecycle was independently repeated against the production deployment. A separate live Cloudinary upload should still be verified before describing production uploads as independently tested.
 
 ## Current limitations and future improvements
 
