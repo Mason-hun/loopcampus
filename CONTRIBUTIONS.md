@@ -1,26 +1,66 @@
 # Contributions and milestones
 
-LoopCampus is a solo project. This summary is derived from the visible Git history: all 12 commits inspected are attributed to the same Git author, `Mason-hun`, and no additional collaborator or review is evidenced in that history. Author metadata is not independent identity verification. No private email addresses are reproduced here.
+## Project ownership
 
-## Committed milestones
+LoopCampus was developed as an individual capstone project. The visible Git history attributes the inspected project commits to the repository owner, `Mason-hun`. Git author metadata records the configured commit identity; it is not independent verification of a person's identity or of work performed outside the repository.
 
-| Commit | Date | Milestone |
-| --- | --- | --- |
-| `66b4d97` | 2026-12-06 | Initialized the React/Vite client and NestJS API. |
-| `7f89a6b` | 2026-12-06 | Added the Prisma/PostgreSQL foundation and initial database workflow. |
-| `64219b8` | 2026-12-06 | Updated API dependency overrides for security fixes. |
-| `b2ea757` | 2026-12-06 | Implemented authentication APIs and client registration, verification, login, and account flow. |
-| `c15b8f3` | 2026-12-06 | Added listing management API and tests. |
-| `cb685d3` | 2026-12-06 | Added Cloudinary listing-image upload and association. |
-| `c5fc697` | 2026-12-06 | Added initial capstone documentation. |
-| `e369183` | 2026-12-06 | Enforced server-side image upload constraints. |
-| `e1d56e2` | 2026-12-06 | Added marketplace discovery client experience. |
-| `80e69d0` | 2026-12-07 | Implemented request and transaction lifecycle APIs. |
-| `758d515` | 2026-12-07 | Added client listing creation, detail, image, and request-submission workflows. |
-| `bb8c79b` | 2026-12-08 | Added client request-management page. |
+This document summarizes committed implementation milestones. It does not imply that every feature was completed in a single commit or that a commit alone proves production behaviour.
 
-These are committed code milestones, not claims that test suites passed or production integrations or deployments were verified. Resend email verification was successfully tested with a real institutional inbox in development; production sender-domain authorization and delivery, and production Cloudinary integration, remain unverified.
+## Major implementation milestones
 
-## Pending work
+| Milestone | Work represented in the repository |
+| --- | --- |
+| Project foundation | Initialized the React/Vite client and NestJS API; established the PostgreSQL/Prisma data layer and migration workflow. |
+| Authentication | Implemented university-email registration, email verification, login, JWT authentication, account lookup, and client account journeys. |
+| Listing management | Added listing data models, API endpoints, validation, marketplace discovery, listing details, creation, and owner-authorized editing/withdrawal. |
+| Image integration | Added authenticated Cloudinary uploads, image validation, listing-image association, and client upload/preview workflows. |
+| Requests | Implemented request submission, duplicate-pending-request protection, owner accept/reject actions, and requester cancellation. |
+| Exchange lifecycle | Added transaction creation on acceptance, listing reservation, participant confirmation, completion, and cancellation handling. |
+| Workspace | Added personal listing totals, status filters, listing management, and the client Workspace experience. |
+| Account recovery | Added password-reset requests, time-limited single-use reset tokens, reset email delivery, and session-version invalidation. |
+| Deployment | Deployed the frontend and backend as separate Vercel projects, connected the existing Neon PostgreSQL database, and configured the client SPA rewrite. |
+| Quality and verification | Added API unit and end-to-end tests, client tests, lint/build checks, and manual production smoke tests. |
 
-The implementation worktree was clean before documentation editing; the current root documentation changes are uncommitted, and no uncommitted application-code changes were identified at that point. The current client does not yet expose listing editing or transaction confirmation/management, and the repository contains no implemented Workspace or Admin experience or verified production deployment. These remain pending; this document does not attribute them to a contributor or claim completion.
+## Selected Git milestones
+
+The following commits mark important stages in the visible history:
+
+| Commit | Milestone |
+| --- | --- |
+| `66b4d97` | Initialized the React/Vite client and NestJS API. |
+| `7f89a6b` | Added the Prisma/PostgreSQL foundation. |
+| `b2ea757` | Implemented authentication APIs and client account flows. |
+| `c15b8f3` | Added listing management API and tests. |
+| `cb685d3` | Added Cloudinary listing-image upload. |
+| `80e69d0` | Implemented request and transaction lifecycle APIs. |
+| `758d515` | Added client listing creation, detail, image, and request submission. |
+| `bb8c79b` | Added client request management. |
+| `a9d438f` | Resolved API ESM compatibility for deployment. |
+| `9acce37` | Added secure password recovery and session invalidation. |
+| `f237476` | Added Vercel SPA route fallback for direct client navigation. |
+
+## Verification notes
+
+Previously recorded automated verification results were:
+- API unit tests: 62
+- API end-to-end tests: 20
+- Client tests: 86
+- API/client builds and lint checks passed during the recorded verification run.
+
+These are historical verification results and should be rerun when validating a later code revision.
+
+Manual production checks previously confirmed that the frontend and backend deployed successfully, the API returned listing data from Neon, marketplace images loaded, direct password-reset navigation worked, and the configured password-recovery email/reset flow completed successfully.
+
+A thorough two-account exchange lifecycle was manually tested in the local development environment: request submission, owner acceptance, confirmation by both participants, and transaction completion. The resulting state remained visible in the frontend afterward, consistent with persistence in the shared Neon database. This supports a claim of local end-to-end verification, but not a claim that the complete exchange lifecycle was independently repeated against the production deployment. A separate live Cloudinary upload should still be verified before describing production uploads as independently tested.
+
+## Current limitations and future improvements
+
+The current implementation is suitable for the academic demonstration, but further engineering work could include:
+- Shared rate-limit storage for serverless instances.
+- A hardened browser-session strategy and token refresh workflow.
+- Automated CI for pull requests and pushes.
+- A complete image deletion and orphan-cleanup lifecycle.
+- Application-level error boundaries and broader operational monitoring.
+- Verified email sender-domain configuration for delivery to other university recipients.
+
+These are future hardening opportunities, not claims that the current core application is non-functional.
