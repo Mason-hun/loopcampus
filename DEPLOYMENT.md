@@ -1,74 +1,127 @@
 # LoopCampus deployment
 
-## Status: intended, not verified
+## Current deployment
 
-The intended arrangement is a Vercel-hosted Vite client, a Render-hosted NestJS API, Neon PostgreSQL, Resend email, and Cloudinary images. No Vercel or Render deployment configuration or verified public application URL is present in the repository. The Neon development connection and migration status have been verified, with all four checked-in migrations applied. This does not verify a production database, which has not been configured. Production deployment, sender-domain authorization and delivery to arbitrary recipients, and production Cloudinary integration remain unverified.
+LoopCampus is deployed as two separate Vercel projects. The API and frontend are connected to the same GitHub repository, `Mason-hun/loopcampus`, and deploy from `main`.
 
-## Vercel client
+| Component | Hosting | Project root | Public URL |
+| --- | --- | --- | --- |
+| Frontend | Vercel Hobby | `client/` | https://loopcampus.vercel.app |
+| Backend API | Vercel Hobby | `api/` | https://loopcampusbackend.vercel.app |
+| PostgreSQL | Neon | Existing `loopcampus-db` production branch / `neondb` database | Private connection |
+| Email | Resend | API integration | Sender/account restrictions apply |
+| Listing images | Cloudinary | API integration | Image URLs returned by Cloudinary |
 
-Configure a Vercel project with `client/` as its root directory:
+The frontend and API are separate deployments. The client calls the public API origin directly in production; Vite's `/api` proxy is for local development only.
 
-- Install command: `npm install`
-- Build command: `npm run build` (`tsc -b && vite build`)
+The frontend's `client/vercel.json` rewrites application paths to `/index.html`, so direct visits and reloads of client-side routes such as `/reset-password`, `/workspace`, and `/exchanges` can load the single-page application.
+
+## Vercel frontend project
+
+Project: `loopcampus`
+
+- Repository: `Mason-hun/loopcampus`
+- Production branch: `main`
+- Root directory: `client`
+- Framework: Vite
+- Build command: `npm run build`
 - Output directory: `dist`
-- Set `VITE_API_BASE_URL` to the public API origin, without an `/api` suffix.
-- Add an SPA rewrite from application paths to `/index.html`. No Vercel rewrite configuration is checked in; verify direct visits and reloads after configuring it.
+- Environment variable: `VITE_API_BASE_URL=https://loopcampusbackend.vercel.app`
 
-The custom client router handles `/`, `/marketplace`, `/listings/new`, `/listings/:id`, `/requests`, `/register`, `/login`, `/verify-email`, and `/account`. Vite's `/api` proxy is development-only and does not proxy production requests.
+Do not put database credentials, JWT secrets, Resend credentials, or Cloudinary secrets in frontend variables. Values prefixed with `VITE_` are included in browser assets.
 
-## Render API
+## Vercel backend project
 
-Create a Node web service rooted at `api/`:
+Project: `loopcampusbackend`
 
-- Build command: `npm install && npm run build`
-- Start command: `npm run start:prod`
-- Optional health-check path: `/` (the API has a root GET endpoint).
+- Repository: `Mason-hun/loopcampus`
+- Production branch: `main`
+- Root directory: `api`
+- Runtime: Node.js 24.x
+- Build script: `npm run build` (Prisma client generation followed by NestJS build)
+- Start script in package: `npm run start:prod`
 
-The build script runs `prisma generate && nest build`; `api/prisma7.config.ts` reads `DIRECT_URL`, so make that variable available during the build as well as for migrations. The running service needs `DATABASE_URL` and `JWT_SECRET`; configure the remaining values below for enabled integrations. The API listens on Render's `PORT` or defaults to `3000`.
+The API's root endpoint (`/`) is a basic health/smoke-check response. The public listings endpoint (`/listings`) was previously tested and returned records from the connected Neon database.
 
-Set `CLIENT_ORIGIN` to the exact deployed client origin (comma-separated if more are needed). The API enables CORS for these origins, without credentialed cookies; authentication uses bearer JWTs.
+## Backend environment variables
 
-## Neon and Prisma
+Set these in the Vercel backend project's Production environment. Never commit their values.
 
-The environment example and Prisma configuration distinguish pooled API traffic from direct Prisma CLI access:
-
-- `DATABASE_URL`: Neon pooled PostgreSQL connection used by the API at runtime.
-- `DIRECT_URL`: Neon direct connection used by Prisma CLI, including migrations.
-
-The schema and four checked-in migrations are under `api/prisma/`. The Neon development connection and migration status have been verified; all four checked-in migrations are applied there. The production deployment database has not been configured or verified. Before a production deployment, verify that both URLs point to the intended production database/branch, review migration SQL and run `npm run db:migrate:status` from `api/`. Apply reviewed migrations with `npm run db:migrate:deploy` against the verified target. Use `db:migrate:dev` only with a dedicated development database to author migrations.
-
-## Environment variables
-
-Configure these values in provider secret/environment settings, not in source control:
-
-| Variable | API use |
+| Variable | Purpose |
 | --- | --- |
-| `DATABASE_URL` | Pooled PostgreSQL runtime connection |
-| `DIRECT_URL` | Direct PostgreSQL connection for Prisma CLI/build/migrations |
-| `JWT_SECRET` | Random secret of at least 32 bytes |
-| `PORT` | Render-provided listener port |
-| `CLIENT_ORIGIN` | Exact client origin(s) allowed by CORS |
-| `FRONTEND_URL` | Client base URL used in verification links |
+| `DATABASE_URL` | Neon pooled PostgreSQL runtime connection |
+| `DIRECT_URL` | Neon direct connection used by Prisma CLI/migrations |
+| `JWT_SECRET` | Strong JWT signing secret (at least 32 bytes) |
+| `CLIENT_ORIGIN` | `https://loopcampus.vercel.app` for browser CORS |
+| `FRONTEND_URL` | `https://loopcampus.vercel.app` for verification and password-reset links |
 | `RESEND_API_KEY` | Resend API credential |
-| `RESEND_FROM_EMAIL` | Sender identity accepted by the Resend account |
+| `RESEND_FROM_EMAIL` | Sender identity configured with Resend |
 | `CLOUDINARY_CLOUD_NAME` | Cloudinary cloud name |
 | `CLOUDINARY_API_KEY` | Cloudinary API key |
-| `CLOUDINARY_API_SECRET` | Cloudinary API secret; API only |
+| `CLOUDINARY_API_SECRET` | Cloudinary signing secret |
 
-Set `VITE_API_BASE_URL` on Vercel to the public Render API origin. Vite embeds `VITE_*` values in client code: do not put database, JWT, Resend, or Cloudinary secrets there.
+The deployed API uses ESM-compatible NestJS/Prisma output. The ESM compatibility change is recorded in Git history. If modifying Node runtime settings or `NODE_OPTIONS`, verify the deployed build and startup before removing any existing setting.
 
-## Resend sender requirements
+## Neon database and migrations
 
-The API sends from the configured `RESEND_FROM_EMAIL`; the example value is only a placeholder. Resend's `onboarding@resend.dev` test sender is limited to sending to the email address associated with the Resend account. To send verification messages to other recipients, verify a domain in Resend and use a sender identity on that verified domain, subject to the account's current sending limits and policies. LoopCampus email verification was successfully tested with a real institutional inbox in development. Production sender-domain authorization and delivery to arbitrary university recipients remain unverified.
+The deployed API uses the existing Neon project `loopcampus-db`, production branch, and `neondb` database. Runtime queries use the pooled `DATABASE_URL`; Prisma CLI migrations use the direct `DIRECT_URL`.
 
-## Cloudinary
+The checked-in migration history includes:
 
-The API requires `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET`. Keep the secret on the API service only. The implementation accepts one JPEG, PNG, or WebP image up to 8 MiB per upload, checks image content, and uploads to the fixed `loopcampus/listings` folder. This reflects repository code; it does not verify any production Cloudinary account or upload.
+- `20261206120000_initial`
+- `20261206130000_auth_email_verification`
+- `20261206160000_listing_image_public_id`
+- `20261207120000_request_transaction_lifecycle`
+- `20261212201500_password_reset`
+- `20261212203800_add_session_version`
 
-## Release checks
+The two password-recovery/session migrations were applied to the existing database and migration status was subsequently reported as up to date. Do not create a replacement database or reset the existing database as part of routine deployment.
 
-1. Configure and verify provider settings, service secrets, allowed origins, SPA rewrites, and database targets.
-2. Review migration SQL and confirm the intended database before running `db:migrate:deploy`.
-3. Build and deploy both services; check the API root endpoint and direct client routes.
-4. Verify real verification-email delivery with an authorized sender and test a Cloudinary upload.
-5. Run the documented API/client tests and record results. Do not describe the deployment or integrations as production-verified until those checks have succeeded.
+Before applying future migrations:
+1. Confirm `DATABASE_URL` and `DIRECT_URL` identify the intended database and branch.
+2. Review the migration SQL.
+3. Run `npm run db:migrate:status` from `api/`.
+4. Apply checked-in migrations with `npm run db:migrate:deploy`.
+
+Use `db:migrate:dev` only against a dedicated development database to author new migrations. Do not use `prisma db push` to bypass migration history.
+
+## Resend email limitations
+
+The API requires `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, and `FRONTEND_URL` for email delivery.
+
+The current testing sender is `onboarding@resend.dev`. Resend's test sender is restricted to the email address associated with the Resend account. Sending verification or password-recovery messages to arbitrary university recipients requires a verified sending domain and an authorized sender identity, subject to Resend's account limits and policies.
+
+Email delivery was successfully tested for the account used during development. Do not promise that every facilitator or student can receive a verification email until the sender domain and recipient authorization have been configured and tested.
+
+## Cloudinary image storage
+
+The API uses Cloudinary for listing photographs. The backend requires the cloud name, API key, and API secret. The secret must remain server-side.
+
+The implementation accepts JPEG, PNG, and WebP files up to 8 MiB each, with up to five images per listing. Uploads use a fixed application folder and the API verifies image content and returned metadata.
+
+Existing listing images have loaded successfully in the deployed application. A separate live upload test should be completed and recorded before claiming that production uploads have been independently verified.
+
+## Deployment verification
+
+Previously completed manual checks:
+- Frontend deployment reached Ready in Vercel.
+- Backend deployment reached Ready in Vercel.
+- API root returned HTTP 200.
+- `/listings` returned HTTP 200 and listing data from Neon.
+- Frontend loaded marketplace listings and associated Cloudinary images.
+- Direct `/reset-password` navigation worked after adding the SPA rewrite.
+- Password-recovery email delivery and reset flow were completed successfully for the configured account.
+
+These are recorded manual checks, not a substitute for repeating them after a future deployment.
+
+### Release checklist
+
+- [ ] Both Vercel projects show a Ready production deployment from the intended commit.
+- [ ] Frontend homepage and direct client routes load, including after refresh.
+- [ ] API root and `/listings` return expected responses.
+- [ ] Authenticated registration/login and protected routes behave correctly.
+- [ ] Verification and password-recovery email delivery work for an authorized recipient.
+- [ ] A real listing image upload succeeds and the image loads from Cloudinary.
+- [ ] A second account can submit a request, and the owner can accept or reject it.
+- [ ] Both exchange participants can confirm completion, and the listing status updates correctly.
+- [ ] No secrets or private tokens appear in screenshots, logs, or committed files.
