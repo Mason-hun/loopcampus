@@ -114,6 +114,10 @@ Previously completed manual checks:
 
 These are recorded manual checks, not a substitute for repeating them after a future deployment.
 
+### Local end-to-end workflow verification
+
+The development environment was also used for a thorough two-account exchange lifecycle test. The test covered submitting a request from one account, accepting it from the listing owner's account, recording confirmation from both participants, and reaching transaction completion. The resulting listing and transaction state remained visible in the frontend after the test, consistent with the application's use of the shared Neon database. This is evidence of locally exercised end-to-end behaviour and persisted state; it should not be presented as a separately repeated full exchange-lifecycle test against the production deployment.
+
 ### Release checklist
 
 - [ ] Both Vercel projects show a Ready production deployment from the intended commit.
